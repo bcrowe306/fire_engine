@@ -33,6 +33,21 @@ failure. Logs stay in `.test_artifacts/.run/`. `FIRE_TIMEOUT` (seconds, default
 | `coremidi` | macOS only. SDK layouts; loopback through our own virtual source and destination: messages, port tags, timestamps, 300- and 1000-byte SysEx, disconnect |
 | `alsa_midi` | Linux only. Event layout; loopback through our own virtual ports: messages, port tags, 50 ms queue scheduling with kernel timestamps, 1 KB and 3 KB SysEx, unsubscribe, bad arguments (skipped without snd-seq) |
 | `winmm_midi` | Windows only. MIDIHDR layout; through a teVirtualMIDI echo port: messages, 3 KB and 10 KB SysEx (across buffers), sender-held scheduling, Unsupported virtual ports (skipped without loopMIDI's driver) |
+| `link`     | Ableton Link (skipped until `./scripts/link.sh` is run): the clock against Link's beat timeline, alone and with a peer; start/stop sync both ways, between peers, joining a session that plays, a start that comes after an xrun, a start taken back. The clock is fed as a device feeds it, by the time that has passed, so late wake-ups don't matter |
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+- **test**, on macOS, Linux (x86-64 and ARM64) and Windows, at `-o:none` and
+  `-o:speed`: `scripts/test.sh`. At `-o:none` also the examples, the generated
+  files, and Pads type-checked (`odin check`) with each system's own code.
+- **app**, on Linux: `task deps` (its libraries cached until `taskfiles/deps.yml`
+  or a script it runs changes), Pads built, then `tests/app_ui`,
+  `task app:ui-tests` and `task app:e2e HEADLESS=1` on Mesa's software Vulkan.
+
+A failed job uploads `.test_artifacts/` (the app job also its screenshots).
+The runners have no sound or MIDI devices: tests that need one skip there.
 
 ## Writing a DSP test
 

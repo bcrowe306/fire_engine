@@ -57,6 +57,13 @@ Link :: struct {
 	following: bool, // start/stop sync was on last block
 	playing:   bool, // the session's play state as last seen
 	toggles:   u64,  // `Sync_Block.toggles` as last seen
+	last_us:   i64,  // Link time and session beat of the last block's start
+	last_beat: tb.Beats,
+	// A start or stop from the session whose beat hasn't come. It waits here
+	// and not in the clock's schedule: that shifts with the grid when the
+	// clock misses time (an xrun), and the session's beats don't.
+	pending:    transport.Start_Stop,
+	pending_at: tb.Beats,
 }
 
 // Control thread. Creates a Link instance, not yet enabled (see `enable`),
@@ -159,18 +166,24 @@ begin_block :: proc(user: rawptr, b: ^transport.Sync_Block) {
 	b.bpm = abl.tempo(l.audio)
 	b.beat = tb.Beats(abl.beat_at_time(l.audio, link_us, l.quantum))
 	b.ok = true
-	l.last_bpm = b.bpm
+	if l.last_bpm != 0 {
+		// The session's beats were renumbered (another session joined):
+		// what is pending keeps its time.
+		moved := b.beat - l.last_beat - tb.Beats(f64(link_us - l.last_us) * l.last_bpm / 60e6)
+		if abs(moved) > transport.SYNC_JUMP do l.pending_at += moved
+	}
+	l.last_bpm, l.last_us, l.last_beat = b.bpm, link_us, b.beat
 	if start_stop(l, b) do commit = true
 	if commit do abl.commit_audio_session_state(l.handle, l.audio)
 }
 
 // [rt] Start/stop sync, after `begin_block` set the block's beat: passes a
-// local start or stop to the session, or the session's to the clock. True
-// when the session state needs committing.
+// local start or stop to the session, or the session's to the clock in the
+// block it falls in. True when the session state needs committing.
 @(private)
 start_stop :: proc(l: ^Link, b: ^transport.Sync_Block) -> (commit: bool) {
 	if !abl.is_start_stop_sync_enabled(l.handle) {
-		l.following = false
+		l.following, l.pending = false, .None
 		return false
 	}
 	session := abl.is_playing(l.audio)
@@ -178,33 +191,36 @@ start_stop :: proc(l: ^Link, b: ^transport.Sync_Block) -> (commit: bool) {
 	if !l.following {
 		// Joining: take the session's state from its next quantum.
 		l.following, l.playing, l.toggles = true, session, b.toggles
-		if session && !b.playing {
-			start := tb.Beats(abl.beat_at_time(l.audio, abl.time_for_is_playing(l.audio), l.quantum))
-			b.start_stop, b.start_stop_at = .Start, next_in_phase(start, b.beat, q)
-		}
-		return false
-	}
-	if b.toggles != l.toggles {
+		if session && !b.playing do l.pending, l.pending_at = .Start, next_in_phase(session_toggle_beat(l), b.beat, q)
+	} else if b.toggles != l.toggles {
 		// Started or stopped here: tell the session when, on its timeline.
-		l.toggles = b.toggles
+		l.toggles, l.pending = b.toggles, .None
 		if b.playing != session {
 			abl.set_is_playing(l.audio, b.playing, abl.time_at_beat(l.audio, f64(b.toggled_at), l.quantum))
 			l.playing = b.playing
 			return true
 		}
 		l.playing = session
-		return false
+	} else if session != l.playing {
+		// A peer started or stopped the session (or took back a start or
+		// stop that was still to come).
+		l.playing, l.pending = session, .None
+		if session != b.playing do l.pending, l.pending_at = .Start if session else .Stop, session_toggle_beat(l)
 	}
-	if session != l.playing {
-		// A peer started or stopped the session.
-		l.playing = session
-		if session == b.playing do return false
-		at := tb.Beats(abl.beat_at_time(l.audio, abl.time_for_is_playing(l.audio), l.quantum))
-		// Long past (a missed start): wait for its phase instead of jumping.
-		if at < b.beat - q do at = next_in_phase(at, b.beat, q) if session else b.beat
-		b.start_stop, b.start_stop_at = .Start if session else .Stop, at
+	if l.pending == .None do return false
+	// Long past (a missed start): wait for its phase instead of jumping.
+	if l.pending_at < b.beat - q do l.pending_at = next_in_phase(l.pending_at, b.beat, q) if l.pending == .Start else b.beat
+	if l.pending_at < b.beat + tb.Beats(f64(b.frames) / b.sample_rate * b.bpm / 60) {
+		b.start_stop, b.start_stop_at = l.pending, l.pending_at
+		l.pending = .None
 	}
 	return false
+}
+
+// [rt] The beat at which the session last started or stopped, or will.
+@(private)
+session_toggle_beat :: proc(l: ^Link) -> tb.Beats {
+	return tb.Beats(abl.beat_at_time(l.audio, abl.time_for_is_playing(l.audio), l.quantum))
 }
 
 // The first beat at or after `from` in phase with `beat` (modulo `q`).
