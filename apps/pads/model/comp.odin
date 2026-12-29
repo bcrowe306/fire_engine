@@ -132,14 +132,7 @@ comp_render :: proc(j: ^Comp_Job) {
 	out, ok := comp_mix(j.takes[:j.part.take_count], j.part, j.fpb, j.rate, j.frames, context.temp_allocator, j.loop)
 	if !ok do return
 	os.make_directory_all(filepath.dir(j.out_path))
-	tmp := strings.concatenate({j.out_path, ".part"}, context.temp_allocator) // whole or not at all
-	ws := audiofile.default_writer_settings(j.rate, 2)
-	ws.encoding = .Float32
-	w, err := audiofile.writer_create(tmp, ws)
-	if err != .None do return
-	audiofile.writer_write(w, out[:], j.frames)
-	if audiofile.writer_close(w) != .None do return
-	j.ok = os.rename(tmp, j.out_path) == nil
+	j.ok = audiofile.write_file(j.out_path, {out[:], j.rate}) == .None
 }
 
 // Part `x` mixed: stereo, `frames` long at `rate` (`fpb` frames a beat),
@@ -161,18 +154,18 @@ comp_mix :: proc(takes: []string, x: Audio_Part, fpb, rate: f64, frames: int, al
 		}
 	}
 	for c in 0 ..< 2 do out[c] = make([]f32, frames, allocator)
-	audio := make([]Audio, len(takes), context.temp_allocator)
+	audio := make([]audiofile.Audio, len(takes), context.temp_allocator)
 	for path, k in takes {
 		if path == "" do continue
-		a, err := read_audio(path, context.temp_allocator)
+		a, err := audiofile.read_file(path, context.temp_allocator)
 		if err == .None do audio[k] = a
 	}
 	x := x
 	for r in x.regions[:x.count] {
 		if r.mute || int(r.take) >= len(audio) do continue
 		a := audio[r.take]
-		if len(a.channels) == 0 || !(a.rate > 0) do continue
-		step := a.rate / rate // take frames an output frame
+		if len(a.channels) == 0 || !(a.sample_rate > 0) do continue
+		step := a.sample_rate / rate // take frames an output frame
 		n := int(f64(r.end - r.start) / step)
 		o := int(math.round(r.at * fpb))
 		amp := f32(math.pow(10, f64(r.gain) / 20))
@@ -243,7 +236,7 @@ comp_clear :: proc(e: ^Engine) {
 
 // Pad `pad`'s part in `slot` as it plays: mixed now, a sequence long
 // (its first take's rate). False when it has nothing.
-part_audio :: proc(m: ^Model, slot, pad: int, allocator := context.temp_allocator) -> (a: Audio, ok: bool) {
+part_audio :: proc(m: ^Model, slot, pad: int, allocator := context.temp_allocator) -> (a: audiofile.Audio, ok: bool) {
 	p := &m.project
 	x := part_of(p, slot, pad)
 	if x.take_count == 0 || x.count == 0 do return
@@ -252,7 +245,7 @@ part_audio :: proc(m: ^Model, slot, pad: int, allocator := context.temp_allocato
 	takes := make([]string, x.take_count, context.temp_allocator)
 	for t, k in x.takes[:x.take_count] do if s := app.store_get(&p.samples, t); s != nil do takes[k] = s.path
 	out := comp_mix(takes, x, frames_per_beat_of(p, slot, pad, x.takes[0]), s0.rate, int(length_frames(p, slot, pad)), allocator, part_beats(p, slot, pad)) or_return
-	a.rate = s0.rate
+	a.sample_rate = s0.rate
 	a.channels = make([][]f32, 2, allocator)
 	a.channels[0], a.channels[1] = out[0], out[1]
 	return a, true
@@ -270,17 +263,12 @@ consolidate :: proc(m: ^Model, slot, pad: int) -> bool {
 	dest := project_new_file(p.dir, .Processed, name)
 	defer delete(dest)
 	if dest == "" do return false
-	ws := audiofile.default_writer_settings(a.rate, 2)
-	ws.encoding = .Float32
-	w, err := audiofile.writer_create(dest, ws)
-	if err != .None do return false
+	if audiofile.write_file(dest, a) != .None do return false
 	frames := len(a.channels[0])
-	audiofile.writer_write(w, a.channels, frames)
-	if audiofile.writer_close(w) != .None do return false
 	app.seal(&m.history)
 	app.begin(&m.history, "Consolidate")
 	defer app.end(&m.history)
-	id := add_sample(m, dest, {format = .Wav, encoding = .Float32, sample_rate = a.rate, channels = 2, frames = i64(frames)})
+	id := add_sample(m, dest, {format = .Wav, encoding = .Float32, sample_rate = a.sample_rate, channels = 2, frames = i64(frames)})
 	x := part_of(p, slot, pad)
 	if x.take_count >= MAX_TAKES {
 		// (The oldest goes: room for the new one.)

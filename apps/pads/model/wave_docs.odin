@@ -4,6 +4,7 @@ import "core:strings"
 import "core:time"
 
 import app "app:core"
+import "fire:audiofile"
 import fc "fire:core"
 import "fire:synth"
 
@@ -170,7 +171,7 @@ doc_audio :: proc(e: ^Engine, id: app.Id) -> []f32 {
 	if a, ok := c.doc_audio[id]; ok do return a
 	s := app.store_get(&e.project.samples, id)
 	if s == nil do return nil
-	a, err := read_audio(s.path, context.temp_allocator)
+	a, err := audiofile.read_file(s.path, context.temp_allocator)
 	if err != .None || len(a.channels) == 0 do return nil
 	mono := make([]f32, len(a.channels[0]))
 	for ch in a.channels do for v, i in ch do mono[i] += v / f32(len(a.channels))

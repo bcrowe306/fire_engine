@@ -6,6 +6,7 @@ import "core:strings"
 import "core:testing"
 import "core:time"
 
+import app "app:core"
 import fc "fire:core"
 import pm "../../apps/pads/model"
 
@@ -107,6 +108,7 @@ renderings_outside_the_project_follow_it :: proc(t: ^testing.T) {
 	testing.expect(t, warp_ready(r, 0), "rendered")
 	testing.expect_value(t, files_in(pm.cache_folder(&m.project, .Warp)), 1)
 	testing.expect(t, strings.has_prefix(m.project.cache, root), "in the cache's folder")
+	testing.expect_value(t, m.project.cache, app.cache_place(root, m.project.dir, ".pads")) // (users have these folders)
 	in_project, _ := filepath.join({m.project.dir, pm.CACHE_FOLDER}, context.temp_allocator)
 	testing.expect(t, !os.exists(in_project), "nothing in the project")
 	// Renamed: the renderings with it, none made again.
@@ -148,38 +150,4 @@ samples_of_one_name_have_their_own_renderings :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, warp_ready(r, 0) && warp_ready(r, 1), "rendered")
 	testing.expect_value(t, files_in(pm.cache_folder(&m.project, .Warp)), 2)
-}
-
-// The sweep: a project gone loses its renderings, and past the budget the
-// one closed longest ago; one used today, and what isn't a cache, stay.
-@(test)
-the_sweep_keeps_the_projects_used_lately :: proc(t: ^testing.T) {
-	r := rig_make(t, "cache_sweep")
-	defer rig_destroy(r)
-	root, _ := filepath.join({r.dir, "Cache"}, context.temp_allocator)
-	place :: proc(r: ^Rig, root, name: string, there: bool, age: time.Duration) -> string {
-		dir, _ := filepath.join({r.dir, name}, context.temp_allocator)
-		if there do os.make_directory_all(dir)
-		at := pm.cache_place(root, dir)
-		junk(at, "x.wav", 1000, age)
-		owner := junk(at, pm.CACHE_OWNER, 0, age)
-		_ = os.write_entire_file(owner, transmute([]u8)dir)
-		then := time.time_add(time.now(), -age)
-		_ = os.change_times(owner, then, then)
-		return at
-	}
-	mine := place(r, root, "Mine.pads", true, 90 * 24 * time.Hour)
-	gone := place(r, root, "Gone.pads", false, 0)
-	oldest := place(r, root, "Oldest.pads", true, 60 * 24 * time.Hour)
-	older := place(r, root, "Older.pads", true, 30 * 24 * time.Hour)
-	today := place(r, root, "Today.pads", true, time.Hour)
-	other, _ := filepath.join({root, "Something"}, context.temp_allocator)
-	junk(other, "y", 5000, 90 * 24 * time.Hour)
-	pm.cache_sweep(root, mine, keep = 3500)
-	testing.expect(t, !os.exists(gone), "its project gone")
-	testing.expect(t, !os.exists(oldest), "closed longest ago")
-	testing.expect(t, os.exists(older) && os.exists(today) && os.exists(mine), "within the budget")
-	pm.cache_sweep(root, mine, keep = 0)
-	testing.expect(t, !os.exists(older) && os.exists(today) && os.exists(mine), "used today, and the open one, stay")
-	testing.expect(t, os.exists(other), "not a project's: left alone")
 }

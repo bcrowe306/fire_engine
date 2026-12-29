@@ -7,7 +7,8 @@ import "core:testing"
 import app "app:core"
 import kit "fire:testkit"
 
-@(private = "file")
+// An empty folder `name` for a test's files (temporary allocator).
+@(private)
 scratch :: proc(name: string) -> string {
 	dir, _ := filepath.join({kit.artifacts_root(), "app_core", name}, context.temp_allocator)
 	os.remove_all(dir)

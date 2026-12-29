@@ -282,20 +282,6 @@ pad_sample :: proc(m: ^Model, index: int) -> ^Sample {
 	return app.store_get(&m.project.samples, m.project.pads[index].sample)
 }
 
-// `dir/name`, or `dir/name 2.ext`, `dir/name 3.ext`... whichever is free.
-@(private)
-unique_path :: proc(dir, name: string) -> string {
-	p, _ := filepath.join({dir, name})
-	if !os.exists(p) do return p
-	ext := filepath.ext(name)
-	stem := strings.trim_suffix(name, ext)
-	for n := 2; ; n += 1 {
-		delete(p)
-		p, _ = filepath.join({dir, strings.concatenate({stem, " ", itoa(n), ext}, context.temp_allocator)})
-		if !os.exists(p) do return p
-	}
-}
-
 // Sets the project's tempo, undoably (drags merge).
 set_bpm :: proc(m: ^Model, bpm: f64) {
 	new := clamp(bpm, 40, 300)

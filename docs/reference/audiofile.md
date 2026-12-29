@@ -176,6 +176,35 @@ The operations behind a `Reader`, for decoder packages such as
 | `seek` | Move to frame `frame` (0 ..= info.frames). |
 | `close` | Free the decoder's state (but not the Reader itself). |
 
+### Rate_Writer
+
+```odin
+Rate_Writer :: struct {...}
+```
+
+A file written at another sample rate than the audio given to it: an
+export at 44.1 kHz of an engine running at 48. Create with
+`rate_writer_create`, finish with `rate_writer_close`. The file is
+aligned with its input (no delay) and exactly as long. Not for the audio
+thread. Fields are internal.
+
+### Audio
+
+```odin
+Audio :: struct {
+	channels: [][]f32,
+	sample_rate: f64,
+}
+```
+
+A sound held in memory: planar f32, every channel the same length. Free
+with `audio_destroy` (or with the arena it was allocated in).
+
+| Field | Description |
+|-------|-------------|
+| `channels` |  |
+| `sample_rate` | Hz |
+
 ### Writer_Settings
 
 ```odin
@@ -284,6 +313,94 @@ bytes_per_sample :: proc "contextless"(e: Sample_Format) -> int
 ```
 
 Bytes per sample of a PCM encoding (0 for `.Compressed`).
+
+### rate_writer_create
+
+```odin
+rate_writer_create :: proc(path: string, settings: Writer_Settings, input_rate: f64, quality: dsp.Resampler_Quality = dsp.Resampler_Quality.High, allocator: mem.Allocator = context.allocator) -> (w: ^Rate_Writer, err: Error)
+```
+
+Creates (or replaces) `path` as `settings` say (its `sample_rate` is the
+file's), to be given audio at `input_rate` Hz. At most
+`core.MAX_CHANNELS` channels when the rates differ. Free with
+`rate_writer_close`.
+
+### rate_writer_write
+
+```odin
+rate_writer_write :: proc(w: ^Rate_Writer, input: [][]f32, frames: int) -> Error
+```
+
+Appends `frames` frames from `input` (one slice per channel, each at
+least `frames` long, at the input's rate). Allocates nothing; blocks on
+I/O.
+
+### rate_writer_frames
+
+```odin
+rate_writer_frames :: proc(w: ^Rate_Writer) -> i64
+```
+
+Frames in the file so far (at the file's rate). The last few of the input
+given arrive when it is closed.
+
+### rate_writer_close
+
+```odin
+rate_writer_close :: proc(w: ^Rate_Writer) -> (err: Error)
+```
+
+Writes the end of the sound, finishes the file and frees the writer (even
+when it returns an error). The file is then the input's length at its own
+rate, to the nearest frame.
+
+### read_file
+
+```odin
+read_file :: proc(path: string, allocator: mem.Allocator = context.allocator) -> (audio: Audio, err: Error)
+```
+
+Reads all of the WAV or AIFF file at `path` into memory, allocated with
+`allocator`: free with `audio_destroy`. A file damaged part way gives what
+could be read of it. Blocks on I/O.
+
+### audio_destroy
+
+```odin
+audio_destroy :: proc(a: ^Audio, allocator: mem.Allocator = context.allocator)
+```
+
+Frees what `read_file` allocated.
+
+### write_file
+
+```odin
+write_file :: proc(path: string, audio: Audio, encoding: Sample_Format = Sample_Format.Float32) -> Error
+```
+
+Writes `audio` to `path` as a WAV, whole or not at all: into
+`<path>.part`, renamed once it is complete (an existing `path` is
+replaced only then). Blocks on I/O.
+
+### peak_db
+
+```odin
+peak_db :: proc(path: string) -> (db: f32, err: Error)
+```
+
+The loudest sample of the WAV or AIFF file at `path`, in dB (0: full
+scale; -200: silent). Read a block at a time, so a long file takes little
+memory. Blocks on I/O.
+
+### first_above
+
+```odin
+first_above :: proc(path: string, level_db: f32) -> (frame: i64, err: Error)
+```
+
+The first frame of the WAV or AIFF file at `path` where any channel
+reaches `level_db` (0: full scale), or -1 if none does. Read a block at a
+time. Blocks on I/O.
 
 ### default_writer_settings
 

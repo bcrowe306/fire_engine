@@ -54,7 +54,7 @@ rig_make :: proc(t: ^testing.T, name: string, midi_driver: ^app.Midi_Driver = ni
 
 rig_destroy :: proc(r: ^Rig) {
 	pa.api_destroy(&r.api)
-	if r.browser_on do pm.browser_destroy(&r.core.browser)
+	if r.browser_on do app.browser_destroy(&r.core.browser)
 	pm.export_destroy(&r.core.job.export)
 	pm.capture_destroy(&r.core.capture)
 	pc.files_destroy(&r.core.files)

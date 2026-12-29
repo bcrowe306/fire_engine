@@ -4,6 +4,8 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 
+import app "app:core"
+
 // The folders in a project folder files are made in (see
 // docs/design/project-format.md). Every file the project plays is in its
 // samples table, under `Samples/`; everything under `cache/` can be made
@@ -55,7 +57,7 @@ project_folder_make :: proc(dir: string, f: Project_Folder) -> string {
 project_new_file :: proc(dir: string, f: Project_Folder, name: string) -> string {
 	folder := project_folder_make(dir, f)
 	if folder == "" do return ""
-	return unique_path(folder, safe_file_name(name))
+	return app.unique_path(folder, safe_file_name(name))
 }
 
 // The folder the browser's project tab shows: `Samples/`, or an older

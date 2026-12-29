@@ -73,7 +73,7 @@ MODULES = {
     ],
     "perform": [
         (r"\ba\.(play_mode|keys)\s*=[^=]|\ba\.keys\.\w+\s*=[^=]", "perform_set_play_mode / key_set / key_set_octave / key_set_voicing"),
-        (r"\ba\.progression(\.\w+)?\s*=[^=]|\bpm\.progression_(save|set_name|parse|builtin)\(", "progression_*"),
+        (r"\ba\.progression(\.\w+)?\s*=[^=]|\b(pm|harmony)\.progression_(save|set_name|parse|builtin)\(", "progression_*"),
         # (Selecting a pad moves its bank along in several places: the
         # selection moves with the ui module; the bank control and the
         # scripts use perform_set_bank.)
@@ -83,7 +83,7 @@ MODULES = {
         (r"\bpm\.(export_begin|export_to_pad|bounce_pads|bounce_bus|bounce_in_place_begin|freeze_begin|export_all|export_step|export_finish|set_frozen|flatten|export_midi|import_midi)\(", "export_*"),
     ],
     "browser": [
-        (r"\bpm\.(browser_go|browser_up|browser_back|browser_forward|browser_refresh|browser_toggle|browser_expand|browser_select|browser_set_tab|browser_search|favorite_add|favorite_remove|favorite_move|favorite_rename|favorites_save|preview_play|preview_stop)\(", "browser_*"),
+        (r"\b(?:pm|app)\.(browser_go|browser_up|browser_back|browser_forward|browser_refresh|browser_toggle|browser_expand|browser_select|browser_set_tab|browser_search|favorite_add|favorite_remove|favorite_move|favorite_rename|favorites_save|search_start|search_stop|preview_play|preview_stop)\(", "browser_*"),
         (r"\.preview\.(auto_play|sync|volume)\s*=[^=]", "browser_set_preview_settings"),
     ],
     "midi": [

@@ -191,6 +191,26 @@ A musical grid length for quantizing launches and edits. `_T` is a triplet
 
 ## Procedures
 
+### guess_bpm
+
+```odin
+guess_bpm :: proc "contextless"(seconds: f64, near: f64) -> f64
+```
+
+A tempo for a loop `seconds` long, from its length alone: the one that
+makes it a power-of-two number of beats (1 to 64) and is nearest `near`,
+between 70 and 180 BPM. 0 if none fits.
+
+### loop_beats
+
+```odin
+loop_beats :: proc "contextless"(seconds: f64, bpm: f64) -> f64
+```
+
+The beats a loop `seconds` long is meant to be at `bpm`: the nearest power
+of two (1 to 64), if its length is within about a third of that. 0 for a
+one-shot, or a length that doesn't fit.
+
 ### tempo_map_init
 
 ```odin

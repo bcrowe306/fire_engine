@@ -73,10 +73,10 @@ unused_files :: proc(m: ^Model, extra: []app.Id = nil) -> []Unused_File {
 	}
 	cache := p.cache
 	n: i64
-	if cache != "" do n = folder_bytes(cache_folder(p, .Warp)) + folder_bytes(cache_folder(p, .Comp)) // (not the note of whose it is)
+	if cache != "" do n = app.folder_bytes(cache_folder(p, .Warp)) + app.folder_bytes(cache_folder(p, .Comp)) // (not the note of whose it is)
 	else {
 		cache, _ = filepath.join({p.dir, CACHE_FOLDER}, context.temp_allocator)
-		n = folder_bytes(cache)
+		n = app.folder_bytes(cache)
 	}
 	if n > 0 {
 		 append(&out, Unused_File{cache, n, .Cache, 0})

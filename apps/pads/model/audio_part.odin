@@ -4,6 +4,7 @@ import "core:math"
 import "core:slice"
 
 import app "app:core"
+import "fire:audiofile"
 import fc "fire:core"
 
 // An audio track's part in one sequence, edited without touching its
@@ -367,7 +368,7 @@ normalize_region :: proc(m: ^Model, slot, pad, i: int) {
 	r := x.regions[i]
 	s := app.store_get(&p.samples, x.takes[r.take])
 	if s == nil do return
-	a, err := read_audio(s.path, context.temp_allocator)
+	a, err := audiofile.read_file(s.path, context.temp_allocator)
 	if err != .None do return
 	peak: f32
 	for c in a.channels do for v in c[clamp(int(r.start), 0, len(c)):clamp(int(r.end), 0, len(c))] do peak = max(peak, abs(v))

@@ -44,6 +44,7 @@ import "core:slice"
 import "core:strconv"
 import "core:time"
 
+import "fire:harmony"
 import "fire:midi"
 import mfake "fire:midi/fake"
 import "fire:prof"
@@ -371,7 +372,7 @@ main :: proc() {
 	a.bview.renaming = -1
 	a.song_ui.time.marker_drag, a.song_ui.time.point_drag = -1, -1
 	pm.browser_init(&a.browser, favorites_path(a))
-	defer pm.browser_destroy(&a.browser)
+	defer app.browser_destroy(&a.browser)
 	plugins_load(a)
 	defer plugins_destroy(&a.plugins)
 	defer editors_close_all(a) // (before the plug-ins go)
@@ -618,7 +619,7 @@ press :: proc(a: ^App, index: int, velocity: f32 = 1) {
 		if pad := a.m.project.pads[index]; pad.sample != 0 || pad.kind == .Synth do pm.hit(&a.m.engine, index, true, velocity) // (a synth needs no sample)
 	case .Scale, .Chords, .Progressions:
 		kn := pc.keyboard_notes(&a.core, k)
-		ps := pm.chord_slice(&kn.notes)
+		ps := harmony.chord_slice(&kn.notes)
 		if !keyboard_in_range(ps) do break // (past what a pad can be pitched to, or no such chord: silent)
 		g^ = {on = true, pad = a.selected, keyboard = true, count = len(ps), strum_ms = a.keys.strum_ms if kn.chords else 0}
 		for p, i in ps do g.pitches[i] = i8(clamp(p, -48, 48))
@@ -671,7 +672,7 @@ Grid_Held :: struct {
 	on:       bool,
 	pad:      int,
 	keyboard: bool,
-	pitches:  [pm.MAX_CHORD_NOTES]i8,
+	pitches:  [harmony.MAX_CHORD_NOTES]i8,
 	count:    int,
 	strum_ms: f32, // (a strummed chord's: its offs strummed too)
 	press:    int, // a chord's press (pc.key_played's number)

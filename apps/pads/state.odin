@@ -575,7 +575,7 @@ state_json :: proc(a: ^App) -> string {
 	favs := make([]string, len(br.favorites), context.temp_allocator)
 	for f, i in br.favorites do favs[i] = f.name
 	s.browser.favorites = favs
-	rows := pm.browser_rows(br)
+	rows := app.browser_rows(br)
 	names := make([]string, len(rows), context.temp_allocator)
 	for r, i in rows {
 		pad := make([]u8, r.depth * 2, context.temp_allocator)
@@ -585,11 +585,11 @@ state_json :: proc(a: ^App) -> string {
 	}
 	s.browser.rows = names
 	s.browser.searching = br.search.query
-	res := pm.search_results(&br.search)
+	res := app.search_results(&br.search)
 	rn := make([]string, len(res), context.temp_allocator)
 	for r, i in res do rn[i] = r.name
 	s.browser.results = rn
-	s.browser.search_done = pm.search_done(&br.search) || br.search.query == ""
+	s.browser.search_done = app.search_done(&br.search) || br.search.query == ""
 	pv := &m.engine.preview
 	s.browser.previewing = pm.preview_playing(&m.engine)
 	s.browser.preview = pv.path

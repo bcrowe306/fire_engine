@@ -52,7 +52,7 @@ warp :: proc(input: [][]f32, sample_rate: f64, ratio: f64, settings := Warp_Sett
 	case .Repitch: warp_repitch(input, output)
 	case .Beats:   warp_beats(input, output, sample_rate, ratio, settings)
 	case .Tones:
-		if !stretch_whole(input, output, sample_rate, settings.transpose) do warp_beats(input, output, sample_rate, ratio, settings)
+		if !stretch_to_fit(input, output, sample_rate, settings.transpose) do warp_beats(input, output, sample_rate, ratio, settings)
 	case .Complex: warp_complex(input, output, sample_rate, ratio, settings)
 	}
 	return
@@ -183,10 +183,14 @@ warp_beats :: proc(input, output: [][]f32, sample_rate, ratio: f64, s: Warp_Sett
 	}
 }
 
-// Tones: the whole stretched in one go (120 ms blocks every 30 ms). False
-// if it is too short for that.
-@(private)
-stretch_whole :: proc(input, output: [][]f32, sample_rate: f64, transpose := 0.0) -> bool {
+// Control thread. Stretches all of `input` to fill `output` exactly (one
+// slice per channel in each; their lengths give the ratio), its pitch kept,
+// or moved by `transpose` semitones. One spectral stretch with the default
+// preset, aligned at both ends: what `warp`'s Tones does. False (and
+// silence) if the input is too short for the stretcher's latency. Works in
+// `context.temp_allocator`.
+stretch_to_fit :: proc(input, output: [][]f32, sample_rate: f64, transpose := 0.0) -> bool {
+	if len(input) == 0 || len(output) != len(input) || len(output[0]) == 0 do return false
 	s: Stretch
 	if stretch_preset_default(&s, len(input), f32(sample_rate), allocator = context.temp_allocator) != .None do return false
 	defer stretch_destroy(&s)

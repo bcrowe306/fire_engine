@@ -9,7 +9,6 @@ import "core:time"
 import app "app:core"
 import "fire:audiofile"
 import fc "fire:core"
-import "fire:dsp"
 import "fire:stream"
 import "fire:transport"
 
@@ -67,16 +66,12 @@ Export :: struct {
 	pass:     int,
 	frames:   int, // engine frames each pass renders
 	done:     int, // of this pass
-	writer:   ^audiofile.Writer,
-	resampler: dsp.Resampler,
-	speed:    f64,
+	writer:   ^audiofile.Rate_Writer, // to the export's rate
 	buf:      [2][]f32,
-	out:      [2][]f32,
 	was_open: bool,
 	failed:   bool,
 	finished: bool,
 	files:    [dynamic]string, // written
-	written:  int, // frames of this pass written (at the export rate)
 	to_pad:   int, // resample to pad: where the result goes (-1: not that)
 	freeze:   int, // a freeze: the pad (-1: not that)
 	in_place: int, // a bounce in place: the pad bounced (-1: not that; see `bounce_in_place_begin`)
@@ -134,16 +129,10 @@ export_begin :: proc(m: ^Model, x: ^Export, settings: Export_Settings, path: str
 @(private)
 export_open :: proc(m: ^Model, x: ^Export) {
 	e := &m.engine
-	rate := e.host.graph.settings.sample_rate
 	preview_stop(e) // not into the export
 	x.was_open = e.host.running
 	app.host_close(e.host)
-	x.speed = rate / x.settings.rate
-	dsp.resampler_init(&x.resampler, 2, .High, max(x.speed, 1) + 0.01, 4096)
-	for c in 0 ..< 2 {
-		x.buf[c] = make([]f32, e.host.settings.max_block)
-		x.out[c] = make([]f32, int(f64(e.host.settings.max_block) / x.speed) + 64)
-	}
+	for &b in x.buf do b = make([]f32, e.host.settings.max_block)
 }
 
 // Exports the current sequence once into a new sample on the next empty
@@ -178,14 +167,13 @@ start_pass :: proc(m: ^Model, x: ^Export) {
 	case .Int24:   s.encoding = .Int24
 	case .Float32: s.encoding = .Float32
 	}
-	w, err := audiofile.writer_create(pass.path, s)
+	w, err := audiofile.rate_writer_create(pass.path, s, e.host.graph.settings.sample_rate)
 	if err != .None {
 		x.failed = true
 		return
 	}
 	x.writer = w
-	x.done, x.written = 0, 0
-	dsp.resampler_reset(&x.resampler)
+	x.done = 0
 	// From the top: the song, or the current sequence.
 	prev := e.project.song_mode
 	e.project.song_mode = x.settings.source == .Song
@@ -224,13 +212,12 @@ export_step :: proc(m: ^Model, x: ^Export, budget := 48_000) -> f64 {
 		n := min(block, x.frames - x.done, left)
 		views := [2][]f32{x.buf[0][:n], x.buf[1][:n]}
 		app.host_render(e.host, views[:], n)
-		write_resampled(x, views[:], false)
+		if x.writer != nil do audiofile.rate_writer_write(x.writer, views[:], n)
 		x.done += n
 		left -= n
 	}
 	if x.done >= x.frames {
-		write_resampled(x, nil, true)
-		audiofile.writer_close(x.writer)
+		audiofile.rate_writer_close(x.writer)
 		x.writer = nil
 		append(&x.files, strings.clone(x.passes[x.pass].path))
 		x.pass += 1
@@ -241,47 +228,12 @@ export_step :: proc(m: ^Model, x: ^Export, budget := 48_000) -> f64 {
 	return (f64(x.pass * x.frames) + (0 if x.finished else f64(x.done))) / max(total, 1)
 }
 
-// Writes `input` (engine rate) at the export rate; `flush` pushes the
-// resampler's last frames out with silence.
-@(private)
-write_resampled :: proc(x: ^Export, input: [][]f32, flush: bool) {
-	if x.writer == nil do return
-	if x.speed == 1 {
-		if !flush do audiofile.writer_write(x.writer, input, len(input[0]))
-		return
-	}
-	in_ := input
-	silence: [2][]f32
-	if flush {
-		// Enough silence to bring the resampler's history out.
-		for c in 0 ..< 2 {
-			silence[c] = x.buf[c][:min(len(x.buf[c]), 512)]
-			for &v in silence[c] do v = 0
-		}
-		in_ = silence[:]
-	}
-	for len(in_[0]) > 0 {
-		outs := [2][]f32{x.out[0], x.out[1]}
-		used, made := dsp.resampler_process(&x.resampler, in_, outs[:], x.speed)
-		// Exactly the pass's length at the export rate (the flush's extra is cut).
-		want := int(math.round(f64(x.frames) / x.speed))
-		keep := clamp(want - x.written, 0, made)
-		if keep > 0 {
-			views := [2][]f32{x.out[0][:keep], x.out[1][:keep]}
-			audiofile.writer_write(x.writer, views[:], keep)
-			x.written += keep
-		}
-		if used == 0 && made == 0 do break
-		in_ = {in_[0][used:], in_[1][used:]}
-	}
-}
-
 // Ends an export: puts a resample on its pad, gives the mixer back, and
 // reopens the device. Returns the files written (the export's: freed with
 // it).
 export_finish :: proc(m: ^Model, x: ^Export) -> []string {
 	e := &m.engine
-	if x.writer != nil do audiofile.writer_close(x.writer)
+	if x.writer != nil do audiofile.rate_writer_close(x.writer)
 	x.writer = nil
 	stop(e)
 	e.export_solo, e.export_once = {}, false
@@ -308,11 +260,7 @@ export_finish :: proc(m: ^Model, x: ^Export) -> []string {
 			sync(e)
 		}
 	}
-	dsp.resampler_destroy(&x.resampler)
-	for c in 0 ..< 2 {
-		delete(x.buf[c])
-		delete(x.out[c])
-	}
+	for b in x.buf do delete(b)
 	if x.was_open do app.host_open(e.host)
 	return x.files[:]
 }

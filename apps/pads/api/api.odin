@@ -22,6 +22,7 @@ import fsurf "fsurf:host"
 
 import pc "../core"
 import pm "../model"
+import "fire:harmony"
 
 // The API's major version: a function table of this version only grows.
 VERSION :: 1
@@ -70,7 +71,7 @@ Api :: struct {
 @(private)
 Key_Held :: struct {
 	pad:      int,
-	pitches:  [pm.MAX_CHORD_NOTES]i8,
+	pitches:  [harmony.MAX_CHORD_NOTES]i8,
 	count:    int,
 	strum_ms: f32, // (its notes' offs strummed as their ons were)
 	press:    int, // a chord's press (pc.key_played's number: its release lets the chord go)

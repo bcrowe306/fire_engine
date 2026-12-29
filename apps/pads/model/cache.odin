@@ -20,24 +20,14 @@ CACHE_KEEP_BYTES :: 1 << 30
 // lose theirs (made again when they are opened).
 CACHE_ALL_BYTES :: 4 << 30
 
-// The file in a project's cache folder that says whose it is.
-CACHE_OWNER :: "project.txt"
-
-// Where project folder `dir`'s renderings are kept in `root` (temporary
-// allocator): a folder of its own, named for it and where it is.
-cache_place :: proc(root, dir: string) -> string {
-	full, err := filepath.abs(dir, context.temp_allocator)
-	if err != nil do full = dir
-	full = strings.trim_prefix(full, "/private") // (macOS: /tmp and /private/tmp are one)
-	key := hash.fnv64a(transmute([]u8)full)
-	path, _ := filepath.join({root, fmt.tprintf("%s %016x", strings.trim_suffix(filepath.base(full), ".pads"), key)}, context.temp_allocator)
-	return path
-}
+// What a project folder's name ends in, which its cache folder's leaves out.
+@(private)
+PROJECT_SUFFIX :: ".pads"
 
 // Gives project `p` its place in `root` ("": its renderings stay in it).
 @(private)
 project_cache_place :: proc(p: ^Project, root: string) {
-	p.cache = "" if root == "" || p.dir == "" else intern(p, cache_place(root, p.dir))
+	p.cache = "" if root == "" || p.dir == "" else intern(p, app.cache_place(root, p.dir, PROJECT_SUFFIX))
 }
 
 // The folder project `p`'s renderings `f` (Warp, Comp) are in (temporary
@@ -52,16 +42,12 @@ cache_folder :: proc(p: ^Project, f: Project_Folder) -> string {
 @(private)
 cache_mark :: proc(p: ^Project) {
 	if p.cache == "" do return
-	if os.make_directory_all(p.cache) != nil && !os.is_dir(p.cache) do return
-	owner, _ := filepath.join({p.cache, CACHE_OWNER}, context.temp_allocator)
-	full, err := filepath.abs(p.dir, context.temp_allocator)
-	_ = os.write_entire_file(owner, transmute([]u8)(full if err == nil else p.dir))
+	app.cache_mark(p.cache, p.dir)
 }
 
 // Removes what `root` keeps for project folder `dir` (the project gone).
 cache_forget :: proc(root, dir: string) {
-	if root == "" || dir == "" do return
-	os.remove_all(cache_place(root, dir))
+	app.cache_forget(root, dir, PROJECT_SUFFIX)
 }
 
 // What a rendering of the file at `path` is named by, besides its name:
@@ -74,43 +60,6 @@ source_key :: proc(p: ^Project, path: string) -> u64 {
 	return hash.fnv64a(transmute([]u8)fmt.tprintf("%s|%d|%d", stored_path(p.dir, path), size, at))
 }
 
-// Removes from `root` the folders of projects no longer there, and, past
-// `keep` bytes in all, those of the projects closed longest ago. Leaves
-// `mine`, any used in the last day (another Pads may have it open), and
-// folders that aren't a project's cache. Returns the bytes removed.
-cache_sweep :: proc(root, mine: string, keep: i64 = CACHE_ALL_BYTES) -> (removed: i64) {
-	h, err := os.open(root)
-	if err != nil do return
-	infos, _ := os.read_dir(h, -1, context.temp_allocator)
-	os.close(h)
-	Other :: struct { path: string, size: i64, time: time.Time }
-	others := make([dynamic]Other, context.temp_allocator)
-	total := folder_bytes(mine) if mine != "" else 0
-	for fi in infos {
-		if fi.type != .Directory do continue
-		path, _ := filepath.join({root, fi.name}, context.temp_allocator)
-		if path == mine do continue
-		owner, _ := filepath.join({path, CACHE_OWNER}, context.temp_allocator)
-		data, rerr := os.read_entire_file(owner, context.temp_allocator)
-		if rerr != nil do continue
-		size := folder_bytes(path)
-		if !os.is_dir(strings.trim_space(string(data))) {
-			if os.remove_all(path) == nil do removed += size
-			continue
-		}
-		total += size
-		if oi, oerr := os.stat(owner, context.temp_allocator); oerr == nil do append(&others, Other{path, size, oi.modification_time})
-	}
-	slice.sort_by(others[:], proc(a, b: Other) -> bool { return time.diff(a.time, b.time) > 0 }) // oldest first
-	for o in others {
-		if total <= keep || time.since(o.time) < 24 * time.Hour do break
-		if os.remove_all(o.path) != nil do continue
-		total -= o.size
-		removed += o.size
-	}
-	return
-}
-
 // Trims project `p`'s cache (its warp and comp renderings): keeps every
 // rendering it plays now (its warped pads at the project's tempo and each
 // sequence's, its audio parts' comps), and of the rest the newest, up to
@@ -118,7 +67,7 @@ cache_sweep :: proc(root, mine: string, keep: i64 = CACHE_ALL_BYTES) -> (removed
 // Removes an older project's `warped/` and `renders/` (caches nothing
 // names now); where renderings are kept outside the project, those an
 // earlier Pads left in it too, and other projects' past their share
-// (`cache_sweep`). `cache/recording` is left alone. Call with no rendering
+// (`app.cache_sweep`). `cache/recording` is left alone. Call with no rendering
 // under way (`engine_clear` / `engine_destroy` first). Returns what was
 // removed, in bytes.
 cache_trim :: proc(p: ^Project, keep: i64 = CACHE_KEEP_BYTES) -> (removed: i64) {
@@ -126,7 +75,7 @@ cache_trim :: proc(p: ^Project, keep: i64 = CACHE_KEEP_BYTES) -> (removed: i64) 
 	for old in ([]string{"warped", "renders"}) {
 		d, _ := filepath.join({p.dir, old}, context.temp_allocator)
 		if os.is_dir(d) {
-			removed += folder_bytes(d)
+			removed += app.folder_bytes(d)
 			os.remove_all(d)
 		}
 	}
@@ -134,13 +83,13 @@ cache_trim :: proc(p: ^Project, keep: i64 = CACHE_KEEP_BYTES) -> (removed: i64) 
 		for f in ([]Project_Folder{.Warp, .Comp}) {
 			d := project_folder(p.dir, f)
 			if !os.is_dir(d) do continue
-			removed += folder_bytes(d)
+			removed += app.folder_bytes(d)
 			os.remove_all(d)
 		}
 		d, _ := filepath.join({p.dir, CACHE_FOLDER}, context.temp_allocator)
 		if os.is_dir(d) do os.remove(d) // (only if nothing is left in it)
 		if os.is_dir(p.cache) do cache_mark(p) // (closed now)
-		removed += cache_sweep(filepath.dir(p.cache), p.cache)
+		removed += app.cache_sweep(filepath.dir(p.cache), p.cache, CACHE_ALL_BYTES)
 	}
 	wanted := cache_wanted(p)
 	Spare :: struct { path: string, size: i64, time: time.Time }
@@ -197,20 +146,4 @@ cache_wanted :: proc(p: ^Project) -> map[string]bool {
 		wanted[comp_path(p, slot, pad, part_of(p, slot, pad))] = true
 	}
 	return wanted
-}
-
-// The bytes of every file in folder `dir`, its folders' too.
-@(private)
-folder_bytes :: proc(dir: string) -> (n: i64) {
-	h, err := os.open(dir)
-	if err != nil do return
-	infos, _ := os.read_dir(h, -1, context.temp_allocator)
-	os.close(h)
-	for fi in infos {
-		if fi.type == .Directory {
-			sub, _ := filepath.join({dir, fi.name}, context.temp_allocator)
-			n += folder_bytes(sub)
-		} else do n += fi.size
-	}
-	return
 }

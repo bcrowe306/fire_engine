@@ -49,6 +49,10 @@ prebuilt on macOS and Windows:
 "$(odin root)/vendor/miniaudio/src/build_miniaudio.sh"
 ```
 
+For a whole file at once, `audiofile.read_file(path)` gives an `Audio`
+(channels and rate; free it with `audio_destroy`). `peak_db` and
+`first_above` measure a file a block at a time, without loading it.
+
 ## Writing (and recording)
 
 ```odin
@@ -68,6 +72,17 @@ Writers are built for long recordings:
   4 GB. AIFF can't, so its writer returns `.Too_Large` at the limit.
 - **Dither:** 16-bit output gets TPDF dither unless `dither` is off. Integer
   encodings clip at full scale.
+
+`audiofile.write_file(path, audio)` writes a whole sound, or nothing: it goes
+to `<path>.part`, renamed once complete. To write at another rate than the
+audio's (an export at 44.1 kHz of an engine at 48), use a `Rate_Writer`; the
+file is in time with its input, and exactly as long:
+
+```odin
+w, err := audiofile.rate_writer_create("mix.wav", audiofile.default_writer_settings(44_100, 2), 48_000)
+audiofile.rate_writer_write(w, block, frames) // at 48 kHz
+audiofile.rate_writer_close(w)
+```
 
 ## Streaming from disk
 
@@ -112,6 +127,21 @@ stream.stream_seek(st, loop_start)  // a cue: plays on from memory at once
   off again before playing live, since waiting on a device's audio thread
   would glitch.
 
+## Previewing files
+
+`fire:preview` plays a file once, as a file browser does. Load on a thread of
+your own (it blocks), then give the clip to the player's node:
+
+```odin
+node, player := preview.player_create() // 0 inputs, 2 outputs
+clip, err := preview.clip_load(path, {loop_bpm = 120, stretch = to_fit}) // to_fit calls stretch.stretch_to_fit
+preview.player_play(player, clip) // control thread; the player frees it
+preview.player_poll(player)       // each frame
+```
+
+`timebase.loop_beats` decides what is a loop at that tempo;
+`timebase.guess_bpm` guesses a loop's own tempo from its length.
+
 ## Converting sample rates
 
 `dsp.Resampler` uses bandlimited interpolation. `speed` is input frames per
@@ -146,7 +176,7 @@ accounts for. The output is bit-identical however you split the input.
 
 ## See also
 
-- [`fire:stream`](/reference/stream/),
+- [`fire:stream`](/reference/stream/), [`fire:preview`](/reference/preview/),
   [`fire:audiofile`](/reference/audiofile/),
   [`fire:audiofile/codecs`](/reference/audiofile/codecs/) and
   [`dsp.Resampler`](/reference/dsp/#resampler)

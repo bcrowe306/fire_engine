@@ -20,6 +20,8 @@ DAW, a headless box on a single-board computer) on top of its packages.
 | [`fire:clip`](/reference/clip/) | Clips on timelines: MIDI clips with per-note expression, tempo-following audio clips, parameter automation, players for launchers and arrangements, MIDI files |
 | [`fire:record`](/reference/record/) | Recording: audio takes to disk, MIDI and automation recording, overdub and loop recording, latency compensation and measurement |
 | [`fire:sampler`](/reference/sampler/) | A sampler: multi-sample instruments with key and velocity zones, loops and one-shots, band-limited pitch-shifting |
+| [`fire:harmony`](/reference/harmony/) | Music theory: scales and keys, chords and their names, voice leading, progressions, a key laid out on a grid of pads |
+| [`fire:preview`](/reference/preview/) | Previewing sounds, as a file browser does: load a file (a loop fitted to the tempo) and play it once |
 | [`fire:clap`](/reference/clap/) | Hosting CLAP plug-ins as graph nodes: parameters, notes and MIDI, transport, latency, state, editors |
 | [`fire:clap/sdk`](/reference/clap/sdk/) | Making CLAP plug-ins from Fire Engine nodes |
 | [`fire:session`](/reference/session/) | Saving and loading whole sessions: clock, timelines, nodes with their parameters, clips and plug-in state, in a versioned file |
@@ -41,7 +43,8 @@ DAW, a headless box on a single-board computer) on top of its packages.
 4. [Audio devices](/guides/devices/) and [MIDI](/guides/midi/): talking to hardware.
 5. [Audio files and sample rates](/guides/audio-files/): reading, writing, recording, resampling.
 6. [Effects](/guides/effects/): the filters, EQ, dynamics, delay, modulation, reverb and convolution in `fire:dsp`.
-   And [instruments](/guides/instruments/): the synth and the sampler.
+   And [instruments](/guides/instruments/): the synth and the sampler, and
+   [scales, chords and progressions](/guides/harmony/) for what they play.
 7. [Writing a node](/guides/writing-a-node/): your own DSP, and testing it.
 8. [Plug-ins](/guides/plugins/): hosting CLAP plug-ins, and making them from your nodes.
    And [control surfaces](/guides/surfaces/): hardware controllers, through fire-surface.

@@ -97,7 +97,7 @@ fold_take :: proc(m: ^Model, armed: int, t: record.Take) -> fc.Error {
 	fpb := t.sample_rate * 60 / bpm
 	total := i64(math.round(length * fpb))
 	if total <= 0 do return .Invalid_Argument
-	a, err := read_audio(t.path, context.temp_allocator)
+	a, err := audiofile.read_file(t.path, context.temp_allocator)
 	if err != .None do return .Device_Error
 	frames := i64(len(a.channels[0]))
 	if project_folder_make(p.dir, .Recorded) == "" do return .Device_Error
@@ -133,10 +133,7 @@ fold_take :: proc(m: ^Model, armed: int, t: record.Take) -> fc.Error {
 		name := fmt.tprintf("%s seq %d.wav", pad_name(&p.pads[pad]) if pad_name(&p.pads[pad]) != "" else pad_label(pad), slot + 1)
 		dest := project_new_file(p.dir, .Recorded, name)
 		defer delete(dest)
-		w, werr := audiofile.writer_create(dest, {format = .Wav, encoding = .Float32, sample_rate = t.sample_rate, channels = len(a.channels)})
-		if werr != .None do return .Device_Error
-		audiofile.writer_write(w, views, int(n))
-		if audiofile.writer_close(w) != .None do return .Device_Error
+		if audiofile.write_file(dest, {views, t.sample_rate}) != .None do return .Device_Error
 		id := add_sample(m, dest, {format = .Wav, encoding = .Float32, sample_rate = t.sample_rate, channels = len(a.channels), frames = n})
 		part_add_take(p, slot, pad, x, id, at)
 		done += n

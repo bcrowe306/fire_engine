@@ -12,6 +12,7 @@ import "core:time"
 
 import app "app:core"
 import "app:ui"
+import "fire:harmony"
 import mfake "fire:midi/fake"
 import pa "api"
 import pm "model"
@@ -636,13 +637,13 @@ drive_command :: proc(user: rawptr, w: []string) -> bool {
 		return true
 	case "scale": // scale NAME: the project key's scale ("harmonic minor")
 		if len(w) < 2 do return false
-		for sc in pm.Scale do if strings.equal_fold(string(pm.SCALE_NAMES[sc]), strings.join(w[1:], " ", context.temp_allocator)) {
+		for sc in harmony.Scale do if strings.equal_fold(string(harmony.SCALE_NAMES[sc]), strings.join(w[1:], " ", context.temp_allocator)) {
 			return pa.key_set(&a.api, i64(a.keys.root), pa.Scale(sc)) == .Ok
 		}
 		return false
 	case "root": // root NAME: the project key's root ("F#", "Bb")
 		if len(w) < 2 do return false
-		for k in 0 ..< 12 do if strings.equal_fold(pm.NOTE_SHARPS[k], w[1]) || strings.equal_fold(pm.NOTE_FLATS[k], w[1]) {
+		for k in 0 ..< 12 do if strings.equal_fold(harmony.NOTE_SHARPS[k], w[1]) || strings.equal_fold(harmony.NOTE_FLATS[k], w[1]) {
 			return pa.key_set(&a.api, i64(k), pa.Scale(a.keys.scale)) == .Ok
 		}
 		return false
@@ -1330,6 +1331,7 @@ drive_command :: proc(user: rawptr, w: []string) -> bool {
 		}
 		ui.driver_say(&a.driver, fmt.tprintf("frame %d", n))
 		if len(w) > 5 && n > 0 {
+			os.make_directory_all(filepath.dir(w[5]))
 			if err := ui.png_write(w[5], buf, int(vw), int(vh)); err != nil do return drive_fail(a, fmt.tprintf("%v", err))
 		}
 		return true
@@ -1603,13 +1605,13 @@ drive_expect :: proc(a: ^App, w: []string) -> bool {
 		return true
 	case "rows":
 		want, _ := strconv.parse_int(w[2])
-		if got := len(pm.browser_rows(&a.browser)); got != want do return drive_fail(a, fmt.tprintf("expected %d browser rows, got %d", want, got))
+		if got := len(app.browser_rows(&a.browser)); got != want do return drive_fail(a, fmt.tprintf("expected %d browser rows, got %d", want, got))
 		return true
 	case "results":
 		want, _ := strconv.parse_int(w[2])
 		start := time.tick_now()
-		for !pm.search_done(&a.browser.search) && time.tick_since(start) < 5 * time.Second do time.sleep(time.Millisecond)
-		if got := len(pm.search_results(&a.browser.search)); got != want do return drive_fail(a, fmt.tprintf("expected %d search results, got %d", want, got))
+		for !app.search_done(&a.browser.search) && time.tick_since(start) < 5 * time.Second do time.sleep(time.Millisecond)
+		if got := len(app.search_results(&a.browser.search)); got != want do return drive_fail(a, fmt.tprintf("expected %d search results, got %d", want, got))
 		return true
 	case "previewing":
 		start := time.tick_now()

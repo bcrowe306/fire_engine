@@ -11,6 +11,7 @@ import app "app:core"
 import pm "../../apps/pads/model"
 import "fire:clip"
 import fc "fire:core"
+import "fire:harmony"
 import kit "fire:testkit"
 
 @(test)
@@ -88,11 +89,11 @@ keyboard_hits_play_the_pad_pitched :: proc(t: ^testing.T) {
 	testing.expect_value(t, pm.keyboard_pitch(k, 0), 0) // pad 1, bottom left
 	testing.expect_value(t, pm.keyboard_pitch(k, 1), 2)
 	testing.expect_value(t, pm.keyboard_pitch(k, 4), 7) // second row from the bottom: degree 4
-	testing.expect_value(t, pm.degree_pitch(k, 7), 12)
-	triad := pm.chord_build(k, 0, .Triad).notes
+	testing.expect_value(t, harmony.degree_pitch(k, 7), 12)
+	triad := harmony.chord_build(k, 0, .Triad).notes
 	testing.expect(t, triad.count == 3 && triad.pitches[1] == 4 && triad.pitches[2] == 7, "C major")
 	k.root, k.scale = 9, .Minor // A minor
-	triad = pm.chord_build(k, 0, .Triad).notes
+	triad = harmony.chord_build(k, 0, .Triad).notes
 	testing.expect(t, triad.pitches[0] == 9 && triad.pitches[1] == 12 && triad.pitches[2] == 16, "A minor")
 	testing.expect_value(t, pm.velocity_of_pad(0), 1.0 / 16) // pad 1, bottom left: softest
 	testing.expect_value(t, pm.velocity_of_pad(15), 1)       // pad 16, top right

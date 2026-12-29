@@ -1,6 +1,7 @@
 package pads_model
 
 import app "app:core"
+import "fire:audiofile"
 import fc "fire:core"
 import "fire:fx"
 import "fire:graph"
@@ -52,7 +53,7 @@ synth_table :: proc(e: ^Engine, src: Synth_Source) -> ^synth.Wavetable {
 	if t, ok := c.imported_tables[src.sample]; ok do return t
 	s := app.store_get(&e.project.samples, src.sample)
 	if s == nil do return nil
-	a, err := read_audio(s.path, context.temp_allocator)
+	a, err := audiofile.read_file(s.path, context.temp_allocator)
 	if err != .None || len(a.channels) == 0 do return nil
 	t := table_from_audio(s.name, a)
 	if t != nil do c.imported_tables[src.sample] = t
@@ -61,7 +62,7 @@ synth_table :: proc(e: ^Engine, src: Synth_Source) -> ^synth.Wavetable {
 
 // A wavetable from audio: its mono sum cut into frames of 2048 (up to
 // 256); shorter than a frame, stretched to one.
-table_from_audio :: proc(name: string, a: Audio) -> ^synth.Wavetable {
+table_from_audio :: proc(name: string, a: audiofile.Audio) -> ^synth.Wavetable {
 	n := len(a.channels[0])
 	mono := make([]f32, n, context.temp_allocator)
 	for ch in a.channels do for v, i in ch do mono[i] += v / f32(len(a.channels))
@@ -95,9 +96,9 @@ synth_sample :: proc(e: ^Engine, src: Synth_Source) -> ^synth.Sample {
 	if s, ok := c.imported_samples[src.sample]; ok do return s
 	smp := app.store_get(&e.project.samples, src.sample)
 	if smp == nil do return nil
-	a, err := read_audio(smp.path, context.temp_allocator)
+	a, err := audiofile.read_file(smp.path, context.temp_allocator)
 	if err != .None || len(a.channels) == 0 do return nil
-	s, _ := synth.sample_make(smp.name, a.channels[:min(len(a.channels), 2)], a.rate)
+	s, _ := synth.sample_make(smp.name, a.channels[:min(len(a.channels), 2)], a.sample_rate)
 	if s != nil do c.imported_samples[src.sample] = s
 	return s
 }

@@ -145,14 +145,14 @@ exports_mixdown_stems_and_to_a_pad :: proc(t: ^testing.T) {
 		testing.expectf(t, abs(info.frames - 110_250) < 20, "2.5 s (%d frames)", info.frames)
 		audiofile.close(rd)
 	}
-	a, _ := pm.read_audio(mix)
+	a, _ := audiofile.read_file(mix)
 	testing.expect(t, kit.peak(a.channels[0]) > 0.05, "not silent")
 	// Stems: a file per pad with a sound.
 	stems, _ := filepath.join({dir, "stems"}, context.temp_allocator)
 	files = pm.export_all(m, {source = .Song, stems = .Pads, encoding = .Float32}, stems, &x)
 	testing.expect_value(t, len(files), 3) // pads 0, 1 and 100
 	if len(files) == 3 {
-		k, _ := pm.read_audio(files[0]) // pad 0 only: 440 Hz
+		k, _ := audiofile.read_file(files[0]) // pad 0 only: 440 Hz
 		testing.expect(t, kit.tone_amplitude(k.channels[0][:4800], 48_000, 880) < 0.01, "pad 0's stem has no hat")
 	}
 	pm.export_destroy(&x)

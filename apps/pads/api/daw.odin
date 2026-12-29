@@ -7,7 +7,7 @@ import "core:math"
 import app "app:core"
 import abi "fsurf:abi"
 import fsurf "fsurf:host"
-import pm "../model"
+import "fire:harmony"
 
 /*
 fsurf.daw (extern/fire-surface/include/fsurf_daw.h) over this API: what a
@@ -141,7 +141,7 @@ param_from_unit :: proc(api: ^Api, ref: Param_Ref, u: f64) -> (f64, bool) {
 @(private)
 scale_mask :: proc(s: Scale) -> u32 {
 	m: u32
-	for x in pm.scale_steps(pm.Scale(s)) do m |= 1 << u32(x)
+	for x in harmony.scale_steps(harmony.Scale(s)) do m |= 1 << u32(x)
 	return m
 }
 
@@ -282,7 +282,7 @@ daw_get_text :: proc "c" (h: ^abi.Host, id: abi.Daw_Id, a, b: i32) -> cstring {
 		s, _ = sequence_name(api, slot)
 	case .Scale_Name:
 		ps, _ := perform_state(api)
-		s = string(pm.SCALE_NAMES[pm.Scale(ps.scale)])
+		s = string(harmony.SCALE_NAMES[harmony.Scale(ps.scale)])
 	case: return nil
 	}
 	n := min(len(s), len(api.daw.text) - 1)

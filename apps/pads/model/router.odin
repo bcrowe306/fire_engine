@@ -5,6 +5,7 @@ import "core:math"
 import "core:mem"
 
 import fc "fire:core"
+import "fire:harmony"
 import "fire:synth"
 import pf "fire:perform"
 import "fire:rt"
@@ -372,7 +373,7 @@ snap_in_key :: proc "contextless" (r: ^Router, events: []fc.Event) {
 		#partial switch v in e.payload {
 		case fc.Note_On:
 			if v.channel != KEYS_CHANNEL do continue
-			to := u8(clamp(KEYS_CENTER + snap_to_key(mask, int(v.key) - KEYS_CENTER), 0, 127))
+			to := u8(clamp(KEYS_CENTER + harmony.snap_to_key(mask, int(v.key) - KEYS_CENTER), 0, 127))
 			r.snapped[v.key], r.snapped_on[v.key] = to, true
 			r.keys_pad[to] = r.keys_pad[v.key]
 			x := v

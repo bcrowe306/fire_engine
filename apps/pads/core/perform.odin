@@ -1,38 +1,39 @@
 package pads_core
 
 import pm "../model"
+import "fire:harmony"
 
 // Scale mode's degrees below the selected pad's own note that bank A's
 // first pad starts at: the root five octaves down (the bottom of the MIDI
 // range, whatever the octave set). A slicer's keys start at its first slice.
 keyboard_bottom :: proc(c: ^Core) -> int {
 	if c.m.project.pads[c.selected].kind == .Slicer do return 0
-	n := pm.scale_size(c.keys.scale)
+	n := harmony.scale_size(c.keys.scale)
 	return n * (5 + c.keys.octave)
 }
 
 // What one of the note modes' keys plays: its notes (from the selected
 // pad's own, low to high, as voiced and spread), and the chord it is.
 Key_Notes :: struct {
-	notes:  pm.Chord_Notes, // as played
-	close:  pm.Chord_Notes, // a chord's, voice-led but not spread (what the next is led from)
-	chord:  pm.Chord,       // Chords and Progressions: the chord (`ok` false: none)
-	chords: bool,           // a chord of Chords or Progressions mode (strummed), not Scale's note
-	slice:  bool,           // a slicer's slice (Scale mode on a slicer)
-	index:  int,            // Progressions: its chord's index + 1 (0: not a progression's)
-	voicing: pm.Chord_Voicing, // a grid cell's chord: as built, an octave up, or the bass doubled down
+	notes:   harmony.Chord_Notes,   // as played
+	close:   harmony.Chord_Notes,   // a chord's, voice-led but not spread (what the next is led from)
+	chord:   harmony.Chord,         // Chords and Progressions: the chord (`ok` false: none)
+	chords:  bool,                  // a chord of Chords or Progressions mode (strummed), not Scale's note
+	slice:   bool,                  // a slicer's slice (Scale mode on a slicer)
+	index:   int,                   // Progressions: its chord's index + 1 (0: not a progression's)
+	voicing: harmony.Chord_Voicing, // a grid cell's chord: as built, an octave up, or the bass doubled down
 }
 
 // The last chord the note modes played (from the window's pads, a
 // controller's grid, the API): what a display names and lights.
 Chord_Played :: struct {
-	chord:   pm.Chord,       // as built (ok false: none played since the play mode changed)
-	notes:   pm.Chord_Notes, // as played (voice-led, spread, voiced)
+	chord:   harmony.Chord,         // as built (ok false: none played since the play mode changed)
+	notes:   harmony.Chord_Notes,   // as played (voice-led, spread, voiced)
 	pad:     int,
-	index:   int,            // Progressions: its chord's index + 1 (0: another mode's)
-	voicing: pm.Chord_Voicing,
-	press:   int,            // the press that played it (`Core.presses`)
-	held:    bool,           // that press still down
+	index:   int,                   // Progressions: its chord's index + 1 (0: another mode's)
+	voicing: harmony.Chord_Voicing,
+	press:   int,                   // the press that played it (`Core.presses`)
+	held:    bool,                  // that press still down
 }
 
 // What key `key` of the note modes plays on the selected pad: Scale's
@@ -49,15 +50,15 @@ keyboard_notes :: proc(c: ^Core, key: int) -> (k: Key_Notes) {
 	#partial switch mode {
 	case .Chords:
 		degree, v := pm.chords_pad(c.keys, at / pm.PADS_PER_BANK, at % pm.PADS_PER_BANK)
-		k.chord = pm.chord_build(c.keys, degree, v)
+		k.chord = harmony.chord_build(c.keys, degree, v)
 	case .Progressions:
 		if at >= c.progression.count do return // (past its chords: nothing)
-		k.chord = pm.progression_chord(c.keys, &c.progression, at)
+		k.chord = harmony.progression_chord(c.keys, &c.progression, at)
 		k.index = at + 1
 	case:
 		degree := at - keyboard_bottom(c)
 		k.notes.count = 1
-		k.notes.pitches[0] = degree if slicer else pm.degree_pitch(c.keys, degree)
+		k.notes.pitches[0] = degree if slicer else harmony.degree_pitch(c.keys, degree)
 		k.close, k.slice = k.notes, slicer
 		return
 	}
@@ -73,8 +74,8 @@ chord_voiced :: proc(c: ^Core, k: ^Key_Notes) {
 	if !k.chord.ok do return
 	k.close = k.chord.notes
 	v := k.chord.variation
-	if !c.keys.no_voice_leading && v != .First_Inversion && v != .Second_Inversion do k.close = pm.voice_lead(k.close, c.voicing[c.selected])
-	k.notes = pm.voice_chord(pm.spread_chord(k.close, c.keys.spread), k.chord.notes.pitches[0], k.voicing)
+	if !c.keys.no_voice_leading && v != .First_Inversion && v != .Second_Inversion do k.close = harmony.voice_lead(k.close, c.voicing[c.selected])
+	k.notes = harmony.voice_chord(harmony.spread_chord(k.close, c.keys.spread), k.chord.notes.pitches[0], k.voicing)
 }
 
 // A key's chord played on pad `pad`: what the next chord there is led
@@ -119,7 +120,7 @@ grid_notes :: proc(c: ^Core, g: pm.Grid_Cell) -> (k: Key_Notes) {
 		k.notes.pitches[0] = g.pitch
 		k.close, k.slice = k.notes, g.kind == .Slice
 	case .Chord:
-		k.chord = pm.chord_build(c.keys, g.degree, g.variation)
+		k.chord = harmony.chord_build(c.keys, g.degree, g.variation)
 		k.index = g.index + 1 if g.index >= 0 else 0
 		k.voicing = g.voicing
 		chord_voiced(c, &k)
@@ -138,10 +139,10 @@ grid_playing :: proc(c: ^Core, g: pm.Grid_Cell) -> bool {
 
 // What a note mode's key shows: a note's name (or a slicer's slice), or a
 // chord's ("ii7 Dm7"; "–" if the key can't make it). Temporary allocator.
-key_label :: proc(c: ^Core, k: Key_Notes, note_name: proc(midi: int) -> string) -> string {
-	if k.chords do return pm.chord_name(c.keys, k.chord)
+key_label :: proc(c: ^Core, k: Key_Notes) -> string {
+	if k.chords do return harmony.chord_name(c.keys, k.chord)
 	if k.notes.count == 0 do return ""
-	return note_name(60 + k.notes.pitches[0])
+	return harmony.midi_note_name(60 + k.notes.pitches[0])
 }
 
 // Whether a note mode's key `key` is the key's root (a slicer's: its first
@@ -152,7 +153,7 @@ keyboard_root :: proc(c: ^Core, key: int) -> bool {
 	at := c.bank * pm.PADS_PER_BANK + key
 	degree := at - keyboard_bottom(c)
 	if k.slice do return degree == 0
-	n := pm.scale_size(c.keys.scale)
+	n := harmony.scale_size(c.keys.scale)
 	return n > 0 && ((degree % n) + n) % n == 0
 }
 
@@ -193,7 +194,7 @@ set_play_mode :: proc(c: ^Core, mode: pm.Play_Mode) {
 		c.bank = keyboard_home_bank(c)
 	case .Chords, .Progressions:
 		c.bank = 0
-		if mode == .Progressions && c.progression.count == 0 do c.progression = pm.progression_builtin(0)
+		if mode == .Progressions && c.progression.count == 0 do c.progression = harmony.progression_builtin(0)
 	case:
 		if was do c.bank = c.pads_bank
 	}

@@ -123,9 +123,13 @@ These settings are shared by Chords and Progressions:
 
 ## Where it lives
 
-- **The model:** `apps/pads/model/keys.odin`, extended with the key, chord
-  building, the progression type and voice leading. It is a pure model,
-  unit-tested.
+- **The theory:** `fire:harmony` (f_engine/harmony, moved out of Pads
+  2026-12-28; [guide](/guides/harmony/)): scales and keys, chord building,
+  voice leading and spread, names, progressions and the built-in bank, the
+  grid's layouts. Pure, unit-tested (tests/harmony).
+- **The model:** `apps/pads/model/keys.odin`: what is Pads' own, the play
+  modes, the project key with its voicing (`Keys`), what each of the 16
+  pads and the 8x8 grid's cells play; `progressions.odin`: `.fprog` files.
 - **The core:** `apps/pads/core/perform.odin` maps a pad and play mode to
   notes, with the voice-leading state kept per pad.
 - **The router:** strum, as each note's offset in frames.

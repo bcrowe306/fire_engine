@@ -6,6 +6,7 @@ package pads_core
 
 import app "app:core"
 import pm "../model"
+import "fire:harmony"
 
 // The app's state that isn't drawing: what the API acts on. Pads' `App`
 // embeds it (`using`), so the UI reads it as before.
@@ -23,13 +24,13 @@ Core :: struct {
 	bank:      int,          // the bank the pads show (Scale: a range of notes; Chords: of degrees)
 	play_mode: pm.Play_Mode,
 	keys:      pm.Keys,      // the project key, Scale's octave, the chords' voicing (saved with the project)
-	progression: pm.Progression, // the one Progressions mode plays (saved with the project)
-	voicing:   [pm.PADS]pm.Chord_Notes, // the last chord each pad played (voice leading leads the next from it)
+	progression: harmony.Progression, // the one Progressions mode plays (saved with the project)
+	voicing:   [pm.PADS]harmony.Chord_Notes, // the last chord each pad played (voice leading leads the next from it)
 	chord_played: Chord_Played, // the last chord the note modes played, from any grid (a display shows it)
 	presses:   int,          // chord presses so far (each one's number: what its release ends)
 	pads_bank: int,          // the bank the pads were on before a note mode moved it
 	job:       Job,          // an export under way (export.odin)
-	browser:   pm.Browser,   // the Library's browser: favourites, the folder tree, the selection, the search
+	browser:   app.Browser,   // the Library's browser: favourites, the folder tree, the selection, the search
 	transport: Transport,    // the transport's own state (tap tempo, Stop pressed twice)
 	files:     Files,        // the project's place, the recent projects, Pads' folders
 	launch:    Launch_Live,  // the Perform tab's live state: its launcher window, held pads and effects (launch.odin)
@@ -64,7 +65,7 @@ Transport :: struct {
 tick :: proc(c: ^Core, dt: f64) {
 	t := &c.transport
 	t.clock += dt
-	pm.set_key_mask(&c.m.engine, pm.key_mask(c.keys)) // (the arpeggiators' In key)
+	pm.set_key_mask(&c.m.engine, harmony.key_mask(c.keys)) // (the arpeggiators' In key)
 	if pm.tap_start_due(&t.taps, t.clock) {
 		if _, playing := pm.timeline_beat(&c.m.engine); !playing do pm.play(&c.m.engine)
 	}

@@ -364,6 +364,19 @@ warp_destroy :: proc(output: [][]f32, allocator: mem.Allocator = context.allocat
 
 Frees what `warp` returned.
 
+### stretch_to_fit
+
+```odin
+stretch_to_fit :: proc(input: [][]f32, output: [][]f32, sample_rate: f64, transpose: f64 = 0.0) -> bool
+```
+
+Control thread. Stretches all of `input` to fill `output` exactly (one
+slice per channel in each; their lengths give the ratio), its pitch kept,
+or moved by `transpose` semitones. One spectral stretch with the default
+preset, aligned at both ends: what `warp`'s Tones does. False (and
+silence) if the input is too short for the stretcher's latency. Works in
+`context.temp_allocator`.
+
 ## Variables
 
 ### signalsmith

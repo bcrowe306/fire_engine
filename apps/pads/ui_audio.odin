@@ -5,6 +5,7 @@ import "core:math"
 
 import app "app:core"
 import "app:ui"
+import "fire:audiofile"
 import pa "api"
 import pm "model"
 import im "deps:imgui"
@@ -50,7 +51,7 @@ take_peaks_of :: proc(a: ^App, id: app.Id) -> ^Peaks {
 	if s == nil do return nil
 	if pk, ok := &a.take_peaks[s.path]; ok do return pk
 	if len(a.take_peaks) > 64 do take_peaks_clear(a)
-	au, err := pm.read_audio(s.path, context.temp_allocator)
+	au, err := audiofile.read_file(s.path, context.temp_allocator)
 	if err != .None || len(au.channels) == 0 do return nil
 	n := len(au.channels[0])
 	buckets := (n + PEAK_BUCKET - 1) / PEAK_BUCKET

@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:path/filepath"
 import "core:strings"
 
+import app "app:core"
 import "app:ui"
 import pa "api"
 import pm "model"
@@ -80,7 +81,7 @@ draw_browser :: proc(user: rawptr) {
 	a := (^App)(user)
 	b := &a.browser
 	v := &a.bview
-	pm.browser_set_project(b, a.m.project.dir)
+	app.browser_set_project(b, a.m.project.dir)
 	c := lib_cat(a)
 	folders := lib_folders(c)
 	// The search: files under the folder shown.
@@ -103,19 +104,19 @@ draw_browser :: proc(user: rawptr) {
 	items := lib_items(a)
 	if im.BeginChild("##list", {0, max(list_h, 80)}, {}, {.NoNavInputs}) {
 		if folders {
-			rows := pm.search_results(&b.search) if searching else pm.browser_rows(b)
+			rows := app.search_results(&b.search) if searching else app.browser_rows(b)
 			if !searching do draw_folder_bar(a)
 			draw_rows(a, rows)
 			if len(rows) == 0 {
 				if searching {
-					im.TextDisabled("%s", cstring("Searching…") if !pm.search_done(&b.search) else cstring("Nothing found"))
+					im.TextDisabled("%s", cstring("Searching…") if !app.search_done(&b.search) else cstring("Nothing found"))
 				} else if b.root == "" {
 					im.TextDisabled("Save the project to give it a folder")
 				} else {
 					im.TextDisabled("No audio files or folders here")
 				}
 			}
-			if searching && pm.search_done(&b.search) && len(rows) >= pm.SEARCH_MAX_RESULTS do im.TextDisabled("(the first %d)", i32(pm.SEARCH_MAX_RESULTS))
+			if searching && app.search_done(&b.search) && len(rows) >= app.SEARCH_MAX_RESULTS do im.TextDisabled("(the first %d)", i32(app.SEARCH_MAX_RESULTS))
 			if im.IsWindowFocused() {
 				browser_keys(a, rows)
 				a.browser_has_keys = true // (its arrows are its own)
@@ -240,9 +241,9 @@ draw_folder_bar :: proc(a: ^App) {
 	im.SameLine(0, 2)
 	if ui.icon_button(ui.ICON_ARROW_RIGHT, "Forward", disabled = len(b.forward) == 0) do pa.browser_forward(&a.api)
 	im.SameLine(0, 2)
-	if ui.icon_button(ui.ICON_ARROW_UP, "Up a folder (Backspace)", disabled = pm.parent_of(b.root) == "") do pa.browser_up(&a.api)
+	if ui.icon_button(ui.ICON_ARROW_UP, "Up a folder (Backspace)", disabled = app.parent_of(b.root) == "") do pa.browser_up(&a.api)
 	im.SameLine(0, 2)
-	fav := pm.is_favorite(b, b.root)
+	fav := app.is_favorite(b, b.root)
 	if ui.icon_button(ui.ICON_STAR, "Remove from favourites" if fav else "Add this folder to favourites", on = fav, color = t.warn, disabled = b.root == "") {
 		if fav {
 			for f, i in b.favorites do if !f.project && f.path == b.root {
@@ -320,7 +321,7 @@ draw_favorite_tabs :: proc(a: ^App) {
 		if changed do break // the list changed under us
 	}
 	ui.flow(im.GetFrameHeight(), 4)
-	if ui.icon_button(ui.ICON_PLUS, "Add this folder as a favourite", disabled = b.root == "" || pm.is_favorite(b, b.root)) {
+	if ui.icon_button(ui.ICON_PLUS, "Add this folder as a favourite", disabled = b.root == "" || app.is_favorite(b, b.root)) {
 		pa.browser_add_favorite(&a.api, b.root, "")
 		changed = true
 	}
@@ -330,8 +331,8 @@ draw_favorite_tabs :: proc(a: ^App) {
 
 // Where favourite `i` points, for its tooltip.
 @(private)
-favorite_where :: proc(b: ^pm.Browser, i: int) -> string {
-	d := pm.favorite_dir(b, i)
+favorite_where :: proc(b: ^app.Browser, i: int) -> string {
+	d := app.favorite_dir(b, i)
 	return d if d != "" else "The project's samples (save the project first)"
 }
 
@@ -340,7 +341,7 @@ favorite_where :: proc(b: ^pm.Browser, i: int) -> string {
 draw_crumbs :: proc(a: ^App) {
 	b := &a.browser
 	t := ui.theme()
-	crumbs := pm.browser_crumbs(b)
+	crumbs := app.browser_crumbs(b)
 	avail := im.GetContentRegionAvail().x
 	// From the end, as many as fit.
 	first := len(crumbs) - 1
@@ -376,7 +377,7 @@ draw_crumbs :: proc(a: ^App) {
 // The rows: folders (click to open one in place, its icon showing it open;
 // double-click to go into it), files to select, hear and load.
 @(private)
-draw_rows :: proc(a: ^App, rows: []pm.Browser_Entry) {
+draw_rows :: proc(a: ^App, rows: []app.Browser_Entry) {
 	b := &a.browser
 	v := &a.bview
 	t := ui.theme()
@@ -430,7 +431,7 @@ draw_rows :: proc(a: ^App, rows: []pm.Browser_Entry) {
 			if !e.is_dir do item_menu(a, {kind = .File, path = e.path}, "##filemenu")
 			if e.is_dir && im.BeginPopupContextItem("##rowmenu") {
 				if im.MenuItem("Open") do go_into = e.path
-				if im.MenuItem("Add to favourites", nil, false, !pm.is_favorite(b, e.path)) {
+				if im.MenuItem("Add to favourites", nil, false, !app.is_favorite(b, e.path)) {
 					pa.browser_add_favorite(&a.api, e.path, "")
 				}
 				im.EndPopup()
@@ -474,18 +475,18 @@ draw_rows :: proc(a: ^App, rows: []pm.Browser_Entry) {
 
 // The keys, while the list has focus.
 @(private)
-browser_keys :: proc(a: ^App, rows: []pm.Browser_Entry) {
+browser_keys :: proc(a: ^App, rows: []app.Browser_Entry) {
 	b := &a.browser
 	if im.GetIO().WantTextInput do return
-	step :: proc(a: ^App, rows: []pm.Browser_Entry, d: int) {
-		e, ok := pm.browser_step(&a.browser, rows, d)
+	step :: proc(a: ^App, rows: []app.Browser_Entry, d: int) {
+		e, ok := app.browser_step(&a.browser, rows, d)
 		if !ok do return
 		a.bview.scroll_to = true
 		if !e.is_dir do preview_selected(a, e, true)
 	}
 	if im.IsKeyPressed(.DownArrow) do step(a, rows, 1)
 	if im.IsKeyPressed(.UpArrow) do step(a, rows, -1)
-	current: pm.Browser_Entry
+	current: app.Browser_Entry
 	has := false
 	for r in rows do if r.path == b.selected {
 		current, has = r, true
@@ -510,7 +511,7 @@ browser_keys :: proc(a: ^App, rows: []pm.Browser_Entry) {
 
 // A file was selected: preview it (with auto-play, or when asked).
 @(private)
-preview_selected :: proc(a: ^App, e: pm.Browser_Entry, auto: bool) {
+preview_selected :: proc(a: ^App, e: app.Browser_Entry, auto: bool) {
 	if e.is_dir || pm.is_midi(e.path) do return // (a MIDI file isn't heard: drag it onto a pad)
 	if auto && !a.m.engine.preview.auto_play do return
 	pa.browser_preview(&a.api, e.path)
@@ -519,7 +520,7 @@ preview_selected :: proc(a: ^App, e: pm.Browser_Entry, auto: bool) {
 // Loads file `e` onto the next empty pad: the selected one if it is
 // empty, else the first empty after it (or before it, from the start).
 @(private)
-load_next_empty :: proc(a: ^App, e: pm.Browser_Entry) {
+load_next_empty :: proc(a: ^App, e: app.Browser_Entry) {
 	to := next_empty_target(a)
 	if to < 0 {
 		ui.toast(&a.ws.toasts, .Warning, "No empty pad")
@@ -544,7 +545,7 @@ next_empty_target :: proc(a: ^App) -> int {
 
 // Loads file `e` onto the selected pad.
 @(private)
-load_selected :: proc(a: ^App, e: pm.Browser_Entry) {
+load_selected :: proc(a: ^App, e: app.Browser_Entry) {
 	if drop_midi(a, e.path, a.selected) do return // (a MIDI file: its notes on the pad)
 	if pa.pad_load_sample(&a.api, i64(a.selected), e.path) == .Ok {
 		ui.toast(&a.ws.toasts, .Success, fmt.tprintf("Loaded %s onto %s", filepath.base(e.path), pm.pad_label(a.selected)))
@@ -610,7 +611,7 @@ draw_preview :: proc(a: ^App) {
 
 	// Where it goes without dragging: the selected pad (Enter, a
 	// double-click), or with Shift the next empty one.
-	entry := pm.Browser_Entry{name = filepath.base(b.selected), path = b.selected}
+	entry := app.Browser_Entry{name = filepath.base(b.selected), path = b.selected}
 	can := b.selected != "" && (pm.is_audio(b.selected) || pm.is_midi(b.selected))
 	gap := im.GetStyle().ItemSpacing.x
 	half := (im.GetContentRegionAvail().x - gap) / 2

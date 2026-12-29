@@ -3,6 +3,7 @@ package pads_api
 import "core:mem"
 
 import pm "../model"
+import "fire:harmony"
 
 // What a subscriber hears about. Topics whose module isn't built yet
 // answer `subscribe` with `Unsupported`.
@@ -191,7 +192,7 @@ seen_now :: proc(api: ^Api, topics: bit_set[Topic]) -> Seen {
 	}
 	if .Key in topics {
 		h := fnv_init()
-		x := struct{ keys: pm.Keys, prog: pm.Progression }{c.keys, c.progression}
+		x := struct{ keys: pm.Keys, prog: harmony.Progression }{c.keys, c.progression}
 		fnv(&h, mem.any_to_bytes(x))
 		s.key = h
 	}

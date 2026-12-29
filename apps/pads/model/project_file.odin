@@ -9,6 +9,7 @@ import app "app:core"
 import fc "fire:core"
 import "fire:dsp"
 import "fire:fx"
+import "fire:harmony"
 import "fire:perform"
 import "fire:sampler"
 import "fire:session"
@@ -94,7 +95,7 @@ copy_project_files :: proc(p: ^Project, dir: string, skip_missing := false) -> (
 			if outside {
 				folder := project_folder_make(dir, .Imported)
 				if folder == "" do return nil, .Device_Error
-				d := unique_path(folder, filepath.base(src))
+				d := app.unique_path(folder, filepath.base(src))
 				dest = strings.clone(d, context.temp_allocator)
 				delete(d)
 			} else {
@@ -121,39 +122,22 @@ copy_project_files :: proc(p: ^Project, dir: string, skip_missing := false) -> (
 // loads it: a new project like it (its undo history empty). Everything in
 // it is copied, as it is, but its cache and backup.
 model_new_from :: proc(m: ^Model, from, to: string) -> fc.Error {
-	copy_tree(from, to, top = true) or_return
+	copy_project_tree(from, to) or_return
 	return model_load(m, to)
 }
 
-// Copies folder `from` into `to` (made if missing), all of it; at the top
-// of a project folder, not `cache/` and `.autosave/`.
+// Copies project folder `from` into `to` (made if missing), all of it but
+// its `cache/` and `.autosave/`.
 @(private)
-copy_tree :: proc(from, to: string, top := false) -> fc.Error {
-	if os.make_directory_all(to) != nil && !os.is_dir(to) do return .Device_Error
-	h, err := os.open(from)
-	if err != nil do return .Device_Error
-	infos, _ := os.read_dir(h, -1, context.temp_allocator)
-	os.close(h)
-	for fi in infos {
-		if top && (fi.name == CACHE_FOLDER || fi.name == BACKUP_DIR) do continue
-		src, _ := filepath.join({from, fi.name}, context.temp_allocator)
-		dst, _ := filepath.join({to, fi.name}, context.temp_allocator)
-		if fi.type == .Directory {
-			copy_tree(src, dst) or_return
-			continue
-		}
-		data, rerr := os.read_entire_file(src, context.temp_allocator)
-		if rerr != nil do return .Device_Error
-		if os.write_entire_file(dst, data) != nil do return .Device_Error
-	}
-	return .None
+copy_project_tree :: proc(from, to: string) -> fc.Error {
+	return app.copy_tree(from, to, skip = {CACHE_FOLDER, BACKUP_DIR})
 }
 
 // Control thread. Copies project folder `from` to `to` (made: it must not
 // be there yet), all but its cache and backup.
 copy_project :: proc(from, to: string) -> fc.Error {
 	if os.exists(to) do return .Invalid_Argument
-	return copy_tree(from, to, true)
+	return copy_project_tree(from, to)
 }
 
 // Moves the project's folder to `dir` (a rename): its samples go with it,
@@ -176,7 +160,7 @@ model_move :: proc(m: ^Model, dir: string) -> fc.Error {
 		// (Windows doesn't move a folder with a file open in it, a rendering
 		// playing: copied then, what's left behind swept when the project is
 		// closed. Neither: rendered again.)
-		if os.rename(cache, p.cache) == nil || copy_tree(cache, p.cache, false) == .None do cache_mark(p)
+		if os.rename(cache, p.cache) == nil || app.copy_tree(cache, p.cache) == .None do cache_mark(p)
 	}
 	return model_save(m)
 }
@@ -1147,7 +1131,7 @@ read_project_body :: proc(r: ^fc.State_Reader, p: ^Project, version: u32, legacy
 			p.launch_hold = fc.read_bool(r)
 			v := &p.view
 			v.play_mode = Play_Mode(min(fc.read_u8(r), u8(max(Play_Mode))))
-			v.keys.scale = Scale(min(fc.read_u8(r), u8(max(Scale))))
+			v.keys.scale = harmony.Scale(min(fc.read_u8(r), u8(max(harmony.Scale))))
 			v.keys.root = clamp(fc.read_int(r), 0, 11)
 			v.keys.octave = clamp(fc.read_int(r), -3, 3)
 			// Keyboard mode's chords (before v41): Chords mode now.
@@ -1359,14 +1343,14 @@ read_project_body :: proc(r: ^fc.State_Reader, p: ^Project, version: u32, legacy
 			if version >= 41 {
 				k := &p.view.keys
 				k.no_voice_leading = fc.read_bool(r)
-				k.spread = Spread(min(fc.read_u8(r), u8(max(Spread))))
+				k.spread = harmony.Spread(min(fc.read_u8(r), u8(max(harmony.Spread))))
 				k.strum_ms = clamp(fc.read_f32(r), 0, MAX_STRUM_MS)
 				k.chord_page = clamp(fc.read_int(r), 0, 1)
 				read_progression(r, &p.view.progression)
 				for &pad in p.pads do pad.midi_fx.arp_in_key = fc.read_bool(r)
 				p.perform.arp_in_key = fc.read_bool(r)
 			}
-			if version >= 42 do p.view.keys.layout = Grid_Layout(min(fc.read_u8(r), u8(max(Grid_Layout))))
+			if version >= 42 do p.view.keys.layout = harmony.Grid_Layout(min(fc.read_u8(r), u8(max(harmony.Grid_Layout))))
 		} else {
 			p.view.seq_lane0, p.view.seq_row0 = 0, p.view.seq_bank * 4
 		}

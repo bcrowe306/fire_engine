@@ -16,12 +16,7 @@ move_to_trash :: proc(path: string) -> bool {
 	if !os.exists(path) do return false
 	if trash_instead != "" {
 		if os.make_directory_all(trash_instead) != nil && !os.is_dir(trash_instead) do return false
-		dest, _ := filepath.join({trash_instead, filepath.base(path)}, context.temp_allocator)
-		for n := 2; os.exists(dest); n += 1 {
-			ext := filepath.ext(path)
-			stem := strings.trim_suffix(filepath.base(path), ext)
-			dest, _ = filepath.join({trash_instead, strings.concatenate({stem, " ", trash_itoa(n), ext}, context.temp_allocator)}, context.temp_allocator)
-		}
+		dest := unique_path(trash_instead, filepath.base(path), context.temp_allocator)
 		return os.rename(path, dest) == nil
 	}
 	return platform_trash(path)
@@ -32,16 +27,4 @@ move_to_trash :: proc(path: string) -> bool {
 trash_redirect :: proc(dir: string) {
 	delete(trash_instead)
 	trash_instead = strings.clone(dir)
-}
-
-@(private = "file")
-trash_itoa :: proc(n: int) -> string {
-	buf: [20]u8
-	i := len(buf)
-	for v := n; ; v /= 10 {
-		i -= 1
-		buf[i] = u8('0' + v % 10)
-		if v < 10 do break
-	}
-	return strings.clone(string(buf[i:]), context.temp_allocator)
 }

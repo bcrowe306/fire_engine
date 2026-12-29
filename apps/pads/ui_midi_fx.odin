@@ -7,6 +7,7 @@ import "app:ui"
 import pa "api"
 import pm "model"
 import im "deps:imgui"
+import "fire:harmony"
 import pf "fire:perform"
 
 // A pad's MIDI page (the first device of its chain, before its sound):
@@ -56,8 +57,8 @@ draw_play_as :: proc(a: ^App, i: int) {
 	if pm.note_mode(a.play_mode) {
 		ks, _ := pa.key_state(&a.api)
 		im.SetNextItemWidth(170)
-		if ui.combo("##scale", pm.SCALE_NAMES[pm.Scale(ks.scale)]) {
-			for sc in pm.SCALE_ORDER do if im.Selectable(pm.SCALE_NAMES[sc], int(sc) == int(ks.scale)) do pa.key_set(&a.api, ks.root, pa.Scale(sc))
+		if ui.combo("##scale", harmony.SCALE_NAMES[harmony.Scale(ks.scale)]) {
+			for sc in harmony.SCALE_ORDER do if im.Selectable(harmony.SCALE_NAMES[sc], int(sc) == int(ks.scale)) do pa.key_set(&a.api, ks.root, pa.Scale(sc))
 			im.EndCombo()
 		}
 		ui.flow(70)

@@ -1,6 +1,6 @@
 ---
 title: Application model, commands and events
-description: app:core, the GUI-free half of the application layer: a typed event bus, undoable commands, entity stores that save, background jobs, and the engine host that survives devices coming and going.
+description: app:core, the GUI-free half of the application layer: a typed event bus, undoable commands, entity stores that save, background jobs, a file browser, a cache kept outside documents, and the engine host that survives devices coming and going.
 ---
 
 `app:core` is the half of the [application layer](/guides/app-layer/)
@@ -137,6 +137,61 @@ app.job_cancel(job)
 
 When a job ends, a `Job_Done` is delivered at the next dispatch, with its
 state (`.Done`, `.Cancelled`, or `.Failed` if `run` set `job.error`).
+
+## The file browser
+
+A `Browser` is a sample (or any file) browser without its drawing:
+favourites as tabs, a tree of folders with back, forward and up, the
+selection, and a search through every folder under the one shown.
+
+```odin
+b: app.Browser
+app.browser_init(&b, {
+	favorites_file = path,         // written by favorites_save
+	defaults = {{name = "Project", project = true}}, // when that has none (none given: Documents)
+	lists = is_sound,              // proc(name: string) -> bool; nil: every file
+	project_folder = audio_folder, // which folder of the project its tab shows; nil: the project's own
+})
+defer app.browser_destroy(&b)
+
+app.browser_set_project(&b, project_dir) // a `project` favourite follows it
+app.browser_go(&b, dir); app.browser_back(&b); app.browser_up(&b)
+for row in app.browser_rows(&b) { /* draw it, row.depth deep */ }
+app.browser_search(&b, "kick")   // on a thread of its own
+app.search_results(&b.search)    // so far; search_done says whether that is all
+```
+
+- `browser_rows` lists each open folder inside the tree; `browser_step`
+  moves the selection for the arrow keys; `browser_crumbs` is the path as
+  clickable parts. Folders are read once: `browser_refresh` forgets them.
+- A search stops at 2,000 results or 300,000 files and folders. It calls
+  `lists` on its own thread. `search_start` and `search_stop` run a
+  `File_Search` without a browser.
+
+## A cache outside documents
+
+What an app can make again (renderings, thumbnails) is best kept out of the
+user's documents, in `user_cache_folder`, a folder for each document:
+
+```odin
+root := app.user_cache_folder("Pads")
+place := app.cache_place(root, project_dir, ".pads") // "<root>/Name <hash of its path>"
+app.cache_mark(place, project_dir)  // makes it, and notes whose it is; again when closing
+app.cache_sweep(root, place, keep = 4 << 30)
+app.cache_forget(root, project_dir, ".pads") // the document deleted
+```
+
+`cache_sweep` removes the folders of documents (themselves folders) that
+are gone and, past `keep` bytes in all, those marked longest ago. It leaves
+the open document's, any marked in the last day, and folders without the
+note (`CACHE_OWNER`).
+
+## Files
+
+`unique_path` finds a name no file in a folder has (`take 2.wav`),
+`copy_tree` copies a folder, `folder_bytes` measures one,
+`user_documents_folder` and `parent_of` find folders, and `move_to_trash`
+puts a file where the user can get it back.
 
 ## The engine host
 

@@ -88,3 +88,24 @@ bbt_with_meter_change :: proc(t: ^testing.T) {
 	}
 	_ = math.PI
 }
+
+@(test)
+loops_are_measured_in_beats :: proc(t: ^testing.T) {
+	testing.expect_value(t, tb.loop_beats(2, 120), 4)   // one bar
+	testing.expect_value(t, tb.loop_beats(2.2, 120), 4) // close enough
+	testing.expect_value(t, tb.loop_beats(4, 120), 8)
+	testing.expect_value(t, tb.loop_beats(0.2, 120), 0) // a one-shot
+	testing.expect_value(t, tb.loop_beats(3, 120), 0)   // 6 beats: no power of two near it
+	testing.expect_value(t, tb.loop_beats(64, 120), 0)  // 128 beats: too long
+	testing.expect_value(t, tb.loop_beats(2, 0), 0)
+}
+
+@(test)
+a_loops_tempo_is_guessed_from_its_length :: proc(t: ^testing.T) {
+	kit.expect_near(t, tb.guess_bpm(2.4, 120), 100, 1e-9, "4 beats in 2.4 s")
+	// 1.6 s: 75 BPM (2 beats) or 150 (4): the nearer.
+	kit.expect_near(t, tb.guess_bpm(1.6, 80), 75, 1e-9, "near 80")
+	kit.expect_near(t, tb.guess_bpm(1.6, 140), 150, 1e-9, "near 140")
+	testing.expect_value(t, tb.guess_bpm(0.2, 120), 0) // one beat would be 300 BPM
+	testing.expect_value(t, tb.guess_bpm(0, 120), 0)
+}

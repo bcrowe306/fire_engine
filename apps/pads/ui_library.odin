@@ -14,6 +14,7 @@ import "core:slice"
 import "core:strconv"
 import "core:strings"
 
+import app "app:core"
 import "app:ui"
 import pa "api"
 import pm "model"
@@ -203,7 +204,7 @@ lib_items_of :: proc(a: ^App, c: Lib_Cat) -> []Lib_Item {
 		cmd(&out, "Clean Up…", "cleanup", "The files it doesn't use, to the Trash")
 		cmd(&out, "Export Audio", "export", "The sequence (or song) as a WAV in its folder's Exports")
 	case .Favorite, .Files, .Drives:
-		rows := pm.search_results(&b.search) if b.search.query != "" else pm.browser_rows(b)
+		rows := app.search_results(&b.search) if b.search.query != "" else app.browser_rows(b)
 		for r in rows do append(&out, Lib_Item{name = r.name, path = r.path, kind = file_kind(r.path, r.is_dir), depth = r.depth})
 	case .Projects:
 		where_ := a.settings.projects_folder if a.settings.projects_folder != "" else a.files.folders.projects
@@ -317,7 +318,7 @@ lib_primary :: proc(it: Lib_Item) -> Lib_Act {
 lib_can :: proc(a: ^App, act: Lib_Act, it: Lib_Item) -> bool {
 	#partial switch act {
 	case .None:       return false
-	case .Favorite:   return !pm.is_favorite(&a.browser, it.path)
+	case .Favorite:   return !app.is_favorite(&a.browser, it.path)
 	case .Next_Empty: return next_empty_target(a) >= 0
 	case .Kit:        return len(folder_samples(a, it.path)) > 0
 	}
@@ -418,7 +419,7 @@ lib_run :: proc(a: ^App, act: Lib_Act, it: Lib_Item, pad := -1, shift := false) 
 // The audio files in folder `dir` (by name), for a kit.
 folder_samples :: proc(a: ^App, dir: string) -> []string {
 	out := make([dynamic]string, context.temp_allocator)
-	for e in pm.browser_list(&a.browser, dir) do if !e.is_dir && pm.is_audio(e.path) do append(&out, e.path)
+	for e in app.browser_list(&a.browser, dir) do if !e.is_dir && pm.is_audio(e.path) do append(&out, e.path)
 	return out[:]
 }
 

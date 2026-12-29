@@ -25,10 +25,12 @@ on purpose, leave a comment explaining why.
 | `fire:timebase`  | Sample/second/beat/tick/BBT conversions, tempo map         | —                   |
 | `fire:rt`        | Realtime utilities: FTZ/DAZ, SPSC queue, `host_time_ns` (the device/MIDI clock), `set_realtime_priority`, `precise_sleep` | — |
 | `fire:dsp`       | DSP primitives and effect and instrument nodes: filters, EQ, dynamics, delay, modulation, reverb, convolution, saturation, the synth; the resampler and FFT | `core`, `rt`        |
-| `fire:audiofile` | WAV/AIFF reading and writing (pure Odin)                   | `core`              |
+| `fire:audiofile` | WAV/AIFF reading and writing (pure Odin), whole files, files written at another rate | `core`, `dsp` |
 | `fire:clip`      | Clips and their players: immutable MIDI, audio and automation clips, player nodes, Standard MIDI Files | `core`, `rt`, `timebase`, `dsp`, `stream` |
 | `fire:record`    | Recording: audio takes to disk (disk writer thread), MIDI and automation recorders, loop recording, latency compensation and the latency probe | `audiofile`, `clip`, `core`, `dsp`, `rt`, `timebase` |
 | `fire:sampler`   | A sampler: sample maps (zones by key and velocity, loops, one-shots) and the polyphonic sampler node | `core`, `dsp`, `rt`, `stream` |
+| `fire:harmony`   | Music theory: scales, keys, chords, voice leading, names, progressions, grid layouts. Pure values and procs | — |
+| `fire:preview`   | Previewing sounds (a file browser's): clips loaded from files, loops fitted to a tempo, and the node that plays one | `audiofile`, `core`, `timebase` |
 | `fire:clap`      | Hosting CLAP plug-ins as nodes: libraries (shared per path), instances, parameters, state, editors | `core`, `sys/clap` |
 | `fire:clap/sdk`  | Making CLAP plug-ins from nodes: the entry, factory and extensions a plug-in library exports | `core`, `rt`, `sys/clap` |
 | `fire:stretch`   | Signalsmith Stretch, ported to Odin, also as a `clip.Stretcher_VTable`. Only apps import it | `clip`, `dsp` |

@@ -14,6 +14,7 @@ import "core:strings"
 import app "app:core"
 import fc "fire:core"
 import "fire:dsp"
+import "fire:harmony"
 import "fire:sampler"
 import "fire:stretch"
 
@@ -266,7 +267,7 @@ Monitor :: enum u8 {
 View_State :: struct {
 	play_mode: Play_Mode,
 	keys:      Keys, // the project key, Scale's octave, the chords' voicing
-	progression: Progression, // the one Progressions mode plays
+	progression: harmony.Progression, // the one Progressions mode plays
 	bank:      int,
 	selected:  int,
 	seq_bank:  int, // (before v37: the sequence pads' bank; now `seq_row0 / 4`)

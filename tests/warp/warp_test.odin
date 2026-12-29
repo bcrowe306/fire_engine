@@ -208,3 +208,20 @@ warp_speed :: proc(t: ^testing.T) {
 		when ODIN_OPTIMIZATION_MODE != .None do testing.expectf(t, ms < 4000, "%v under 4 s (%.0f ms)", mode, ms)
 	}
 }
+
+// Stretched to a length: filled to its end, the pitch kept or moved; too
+// short, it says so and leaves silence.
+@(test)
+stretching_to_fit :: proc(t: ^testing.T) {
+	x := sine(440)
+	y := [][]f32{make([]f32, 120_000, context.temp_allocator)}
+	for c in ([]struct{semis, hz: f64}{{0, 440}, {12, 880}}) {
+		testing.expect(t, stretch.stretch_to_fit(x, y, SR, c.semis), "stretched")
+		sp := kit.spectrum(y[0][30_000:90_000], SR, allocator = context.temp_allocator)
+		_, hz, _ := kit.spectrum_peak(sp)
+		testing.expectf(t, abs(hz - c.hz) < 3, "%v Hz (%v)", c.hz, hz)
+		testing.expect(t, kit.peak(y[0][115_000:]) > 0.3, "up to the end")
+	}
+	testing.expect(t, !stretch.stretch_to_fit({x[0][:100]}, y, SR) && kit.peak(y[0]) == 0, "too short: silence")
+	testing.expect(t, !stretch.stretch_to_fit({}, {}, SR), "nothing")
+}

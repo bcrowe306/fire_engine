@@ -21,6 +21,7 @@ import "app:ui"
 import pa "api"
 import pm "model"
 import im "deps:imgui"
+import "fire:harmony"
 
 // The play modes on the upper row, in order.
 @(private = "file")
@@ -83,15 +84,15 @@ harmony_knobs :: proc(ctx: ^View_Ctx, ks: pa.Key_Info, mode: pa.Play_Mode, plot:
 	a := ctx.a
 	api := &a.api
 	// Root (wrapping), Scale (the Key dialog's order), Octave.
-	if n, _ := ctl_value_box(ctx, 0, "Root", pm.note_in_key(pm.Keys{root = int(ks.root), scale = pm.Scale(ks.scale)}, int(ks.root)), CTL_STEP, plot); n != 0 {
+	if n, _ := ctl_value_box(ctx, 0, "Root", harmony.note_in_key(pm.Keys{root = int(ks.root), scale = harmony.Scale(ks.scale)}, int(ks.root)), CTL_STEP, plot); n != 0 {
 		pa.key_set(api, i64(((int(ks.root) + n) % 12 + 12) % 12), ks.scale)
 	}
 	at := 0
-	for x, k in pm.SCALE_ORDER do if int(x) == int(ks.scale) do at = k
+	for x, k in harmony.SCALE_ORDER do if int(x) == int(ks.scale) do at = k
 	sn := HARMONY_SCALE_SHORT[ks.scale]
 	if sn == "" do sn, _ = pa.key_scale_name(api, ks.scale)
 	if n, _ := ctl_value_box(ctx, 1, "Scale", sn, CTL_STEP, plot); n != 0 {
-		pa.key_set(api, ks.root, pa.Scale(pm.SCALE_ORDER[clamp(at + n, 0, len(pm.SCALE_ORDER) - 1)]))
+		pa.key_set(api, ks.root, pa.Scale(harmony.SCALE_ORDER[clamp(at + n, 0, len(harmony.SCALE_ORDER) - 1)]))
 	}
 	if n, _ := ctl_value_box(ctx, 2, "Octave", fmt.tprintf("%+d", ks.octave), CTL_STEP, plot); n != 0 do pa.key_set_octave(api, clamp(ks.octave + i64(n), -3, 3))
 	voicing := 3
@@ -107,7 +108,7 @@ harmony_knobs :: proc(ctx: ^View_Ctx, ks: pa.Key_Info, mode: pa.Play_Mode, plot:
 	}
 	// The voicing: voice leading, spread, strum (a millisecond a detent).
 	if n, _ := ctl_value_box(ctx, voicing, "Voice lead", "On" if ks.voice_leading else "Off", CTL_STEP, plot); n != 0 do pa.key_set_voicing(api, n > 0, ks.spread, ks.strum_ms)
-	if n, _ := ctl_value_box(ctx, voicing + 1, "Spread", string(pm.SPREAD_NAMES[pm.Spread(ks.spread)]), CTL_STEP, plot); n != 0 {
+	if n, _ := ctl_value_box(ctx, voicing + 1, "Spread", string(harmony.SPREAD_NAMES[harmony.Spread(ks.spread)]), CTL_STEP, plot); n != 0 {
 		pa.key_set_voicing(api, ks.voice_leading, pa.Spread(clamp(int(ks.spread) + n, 0, len(pa.Spread) - 1)), ks.strum_ms)
 	}
 	if n, _ := ctl_value_box(ctx, voicing + 2, "Strum", fmt.tprintf("%.0f ms", ks.strum_ms), CTL_DETENT, plot); n != 0 {
@@ -216,10 +217,10 @@ harmony_chord :: proc(ctx: ^View_Ctx, ks: pa.Key_Info, mode: pa.Play_Mode, y0, y
 	if mode == .Scale {
 		// The key's notes, in its spelling.
 		b := strings.builder_make(context.temp_allocator)
-		k := pm.Keys{root = int(ks.root), scale = pm.Scale(ks.scale)}
-		for s, i in pm.scale_steps(k.scale) {
+		k := pm.Keys{root = int(ks.root), scale = harmony.Scale(ks.scale)}
+		for s, i in harmony.scale_steps(k.scale) {
 			if i > 0 do strings.write_string(&b, "  ")
-			strings.write_string(&b, pm.note_in_key(k, k.root + s))
+			strings.write_string(&b, harmony.note_in_key(k, k.root + s))
 		}
 		ui.text_push(.Label)
 		im.DrawList_AddText(dl, {x0, o.y + y0 + 4}, ui.col(t.text_dim), "The key's notes")
@@ -276,11 +277,11 @@ harmony_keyboard :: proc(a: ^App, ks: pa.Key_Info, notes: []i64, lo, hi: im.Vec2
 		for x in notes do if x == p do return true
 		return false
 	}
-	k := pm.Keys{root = int(ks.root), scale = pm.Scale(ks.scale)}
+	k := pm.Keys{root = int(ks.root), scale = harmony.Scale(ks.scale)}
 	WHITE_SEMIS := [7]i64{0, 2, 4, 5, 7, 9, 11}
 	// A key's note: a dot (its root bigger, in the accent).
 	mark :: proc(dl: ^im.DrawList, k: pm.Keys, p: i64, cx, y: f32, accent, dot: ui.Color) {
-		if !pm.in_key(k, int(p)) do return
+		if !harmony.in_key(k, int(p)) do return
 		root := ((int(p) - k.root) % 12 + 12) % 12 == 0
 		im.DrawList_AddCircleFilled(dl, {cx, y}, 3 if root else 2, ui.col(accent if root else dot))
 	}

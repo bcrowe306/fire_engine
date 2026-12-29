@@ -11,6 +11,7 @@ import app "app:core"
 import "app:ui"
 import pa "api"
 import pm "model"
+import "fire:harmony"
 import pf "fire:perform"
 import im "deps:imgui"
 
@@ -23,7 +24,7 @@ Controls_Ui :: struct {
 	progression_open: bool, // Progressions: the bank, yours, the one in use edited
 	prog_style:    int,  // the bank's style shown (0: yours)
 	prog_style_set: bool, // (the first time: the style of the one in use, else the first)
-	prog_name:     [pm.PROGRESSION_NAME]u8, // the name field
+	prog_name:     [harmony.PROGRESSION_NAME]u8, // the name field
 	prog_name_was: string, // the progression's name the field last showed
 	prog_name_set: bool,
 	recording_open: bool, // Recording: the Sample control (recording into a pad)
@@ -290,14 +291,14 @@ draw_key_dialog :: proc(a: ^App) {
 	modal_text(a, "The project key: Scale, Chords and Progressions play it; the piano roll shades it.", dim = true)
 	// The scale, in the dialog's order (an encoder steps through it so).
 	at := 0
-	for x, k in pm.SCALE_ORDER do if int(x) == int(ks.scale) do at = k
+	for x, k in harmony.SCALE_ORDER do if int(x) == int(ks.scale) do at = k
 	im.SetNextItemWidth(220)
-	if ui.combo("Scale##sc", pm.SCALE_NAMES[pm.Scale(ks.scale)]) {
-		for x, k in pm.SCALE_ORDER do if im.Selectable(pm.SCALE_NAMES[x], k == at) do at = k
+	if ui.combo("Scale##sc", harmony.SCALE_NAMES[harmony.Scale(ks.scale)]) {
+		for x, k in harmony.SCALE_ORDER do if im.Selectable(harmony.SCALE_NAMES[x], k == at) do at = k
 		im.EndCombo()
 	}
 	ui.name("key scale")
-	at = clamp(at + modal_knob(a, "Scale", string(pm.SCALE_NAMES[pm.SCALE_ORDER[at]])), 0, len(pm.SCALE_ORDER) - 1)
+	at = clamp(at + modal_knob(a, "Scale", string(harmony.SCALE_NAMES[harmony.SCALE_ORDER[at]])), 0, len(harmony.SCALE_ORDER) - 1)
 	root := int(ks.root)
 	im.SetNextItemWidth(220)
 	if ui.combo("Root##root", fmt.ctprintf("%s", KEY_NAMES[root])) {
@@ -306,7 +307,7 @@ draw_key_dialog :: proc(a: ^App) {
 	}
 	ui.name("key root")
 	root = ((root + modal_knob(a, "Root", KEY_NAMES[root])) % 12 + 12) % 12
-	if root != int(ks.root) || pm.SCALE_ORDER[at] != pm.Scale(ks.scale) do pa.key_set(&a.api, i64(root), pa.Scale(pm.SCALE_ORDER[at]))
+	if root != int(ks.root) || harmony.SCALE_ORDER[at] != harmony.Scale(ks.scale) do pa.key_set(&a.api, i64(root), pa.Scale(harmony.SCALE_ORDER[at]))
 	im.SetNextItemWidth(220)
 	o := i32(ks.octave)
 	im.SliderInt("Octave##oct", &o, -3, 3, "%+d")
@@ -316,13 +317,13 @@ draw_key_dialog :: proc(a: ^App) {
 	// Scale mode on a controller's 8×8 grid (Push 2's Layout).
 	lay := int(ks.layout)
 	im.SetNextItemWidth(220)
-	if ui.combo("Grid layout##layout", pm.GRID_LAYOUT_NAMES[pm.Grid_Layout(lay)]) {
-		for x in pm.Grid_Layout do if im.Selectable(pm.GRID_LAYOUT_NAMES[x], int(x) == lay) do lay = int(x)
+	if ui.combo("Grid layout##layout", harmony.GRID_LAYOUT_NAMES[harmony.Grid_Layout(lay)]) {
+		for x in harmony.Grid_Layout do if im.Selectable(harmony.GRID_LAYOUT_NAMES[x], int(x) == lay) do lay = int(x)
 		im.EndCombo()
 	}
 	ui.name("key layout")
 	if im.IsItemHovered() do im.SetTooltip("How Scale mode lays the key out on a controller's 8×8 grid (Push 2): rows a fourth or a third apart, in a line, or every semitone")
-	lay = clamp(lay + modal_knob(a, "Layout", string(pm.GRID_LAYOUT_NAMES[pm.Grid_Layout(lay)])), 0, len(pm.Grid_Layout) - 1)
+	lay = clamp(lay + modal_knob(a, "Layout", string(harmony.GRID_LAYOUT_NAMES[harmony.Grid_Layout(lay)])), 0, len(harmony.Grid_Layout) - 1)
 	if i64(lay) != i64(ks.layout) do pa.key_set_layout(&a.api, pa.Grid_Layout(lay))
 	// The chords' voicing.
 	im.Spacing()
@@ -334,12 +335,12 @@ draw_key_dialog :: proc(a: ^App) {
 	lead, _ = modal_switch(a, "Voice lead", lead)
 	sp := int(ks.spread)
 	im.SetNextItemWidth(220)
-	if ui.combo("Spread##spread", pm.SPREAD_NAMES[pm.Spread(sp)]) {
-		for x in pm.Spread do if im.Selectable(pm.SPREAD_NAMES[x], int(x) == sp) do sp = int(x)
+	if ui.combo("Spread##spread", harmony.SPREAD_NAMES[harmony.Spread(sp)]) {
+		for x in harmony.Spread do if im.Selectable(harmony.SPREAD_NAMES[x], int(x) == sp) do sp = int(x)
 		im.EndCombo()
 	}
 	ui.name("key spread")
-	sp = clamp(sp + modal_knob(a, "Spread", string(pm.SPREAD_NAMES[pm.Spread(sp)])), 0, len(pm.Spread) - 1)
+	sp = clamp(sp + modal_knob(a, "Spread", string(harmony.SPREAD_NAMES[harmony.Spread(sp)])), 0, len(harmony.Spread) - 1)
 	strum := f32(ks.strum_ms)
 	im.SetNextItemWidth(220)
 	im.SliderFloat("Strum##strum", &strum, 0, pm.MAX_STRUM_MS, "%.0f ms")
@@ -398,7 +399,7 @@ draw_progression_bank :: proc(a: ^App) {
 	im.TextDisabled("Style")
 	styles := make([dynamic]string, context.temp_allocator)
 	append(&styles, "Yours")
-	for s in pm.PROGRESSION_STYLES do append(&styles, s)
+	for s in harmony.PROGRESSION_STYLES do append(&styles, s)
 	if !st.prog_style_set {
 		st.prog_style, st.prog_style_set = 1, true
 		cur, _ := pa.progression_name(&a.api)
@@ -499,8 +500,8 @@ draw_progression_editor :: proc(a: ^App) {
 		ui.name(fmt.tprintf("chord %d degree", i + 1))
 		im.SameLine()
 		im.SetNextItemWidth(104)
-		if ui.combo("##variation", pm.VARIATION_NAMES[pm.Variation(c.variation)]) {
-			for v in pm.Variation do if im.Selectable(pm.VARIATION_NAMES[v], int(v) == int(c.variation)) do pa.progression_set_chord(&a.api, i, c.degree, pa.Variation(v))
+		if ui.combo("##variation", harmony.VARIATION_NAMES[harmony.Variation(c.variation)]) {
+			for v in harmony.Variation do if im.Selectable(harmony.VARIATION_NAMES[v], int(v) == int(c.variation)) do pa.progression_set_chord(&a.api, i, c.degree, pa.Variation(v))
 			im.EndCombo()
 		}
 		ui.name(fmt.tprintf("chord %d variation", i + 1))

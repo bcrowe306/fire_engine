@@ -14,40 +14,19 @@ import "fire:stretch"
 import "fire:transport"
 import tb "fire:timebase"
 
-// A sample's audio, decoded: one slice per channel.
-Audio :: struct {
-	channels: [][]f32,
-	rate:     f64,
-}
-
-// Decodes a whole file (allocated with `allocator`).
-read_audio :: proc(path: string, allocator := context.allocator) -> (a: Audio, err: fc.Error) {
-	r, e := audiofile.open(path)
-	if e != .None do return {}, .Invalid_Data
-	defer audiofile.close(r)
-	info := audiofile.info(r)
-	a.rate = info.sample_rate
-	a.channels = make([][]f32, info.channels, allocator)
-	for &c in a.channels do c = make([]f32, int(info.frames), allocator)
-	n, re := audiofile.read(r, a.channels, int(info.frames))
-	if re != .None && n == 0 do return {}, .Invalid_Data
-	for &c in a.channels do c = c[:n]
-	return a, .None
-}
-
 // The audio of the sample pad `index` plays, decoded (temp allocator).
-pad_audio :: proc(m: ^Model, index: int) -> (Audio, bool) {
+pad_audio :: proc(m: ^Model, index: int) -> (audiofile.Audio, bool) {
 	s := pad_sample(m, index)
 	if s == nil do return {}, false
-	a, err := read_audio(s.path, context.temp_allocator)
+	a, err := audiofile.read_file(s.path, context.temp_allocator)
 	return a, err == .None
 }
 
 // Sample `id`'s audio, read whole (temp memory).
-sample_audio :: proc(m: ^Model, id: app.Id) -> (Audio, bool) {
+sample_audio :: proc(m: ^Model, id: app.Id) -> (audiofile.Audio, bool) {
 	s := app.store_get(&m.project.samples, id)
 	if s == nil do return {}, false
-	a, err := read_audio(s.path, context.temp_allocator)
+	a, err := audiofile.read_file(s.path, context.temp_allocator)
 	return a, err == .None
 }
 
@@ -93,7 +72,7 @@ slice_points :: proc(m: ^Model, index: int, how: Chop) -> []i64 {
 		if !ok do return nil
 		mono := make([]f32, int(end - start), context.temp_allocator)
 		for ch in a.channels do for &v, i in mono do v += ch[int(start) + i] / f32(len(a.channels))
-		found, _ := dsp.detect_onsets(mono, a.rate, {sensitivity = c.sensitivity}, context.temp_allocator)
+		found, _ := dsp.detect_onsets(mono, a.sample_rate, {sensitivity = c.sensitivity}, context.temp_allocator)
 		for f in found do append(&out, start + f)
 		if len(out) == 0 do append(&out, start)
 	}
@@ -144,18 +123,13 @@ next_empty :: proc(m: ^Model, after: int) -> int {
 // puts it on pad `index` with the pad's settings, region reset. Part of the
 // caller's undo step.
 @(private)
-replace_audio :: proc(m: ^Model, index: int, a: Audio, name: string, step: string) -> fc.Error {
+replace_audio :: proc(m: ^Model, index: int, a: audiofile.Audio, name: string, step: string) -> fc.Error {
 	path := project_new_file(m.project.dir, .Processed, strings.concatenate({name, ".wav"}, context.temp_allocator))
 	defer delete(path)
 	if path == "" do return .Device_Error
-	s := audiofile.default_writer_settings(a.rate, len(a.channels))
-	s.encoding = .Float32
-	w, err := audiofile.writer_create(path, s)
-	if err != .None do return .Device_Error
-	frames := len(a.channels[0]) if len(a.channels) > 0 else 0
-	audiofile.writer_write(w, a.channels, frames)
-	if audiofile.writer_close(w) != .None do return .Device_Error
-	info := audiofile.Info{sample_rate = a.rate, channels = len(a.channels), frames = i64(frames)}
+	if audiofile.write_file(path, a) != .None do return .Device_Error
+	frames := len(a.channels[0])
+	info := audiofile.Info{sample_rate = a.sample_rate, channels = len(a.channels), frames = i64(frames)}
 	id := add_sample(m, path, info)
 	pad := m.project.pads[index]
 	pad.sample = id
@@ -187,7 +161,7 @@ edit_audio :: proc(m: ^Model, index: int, edit: Audio_Edit, selection: [2]i64 = 
 	if a1 <= a0 do a0, a1 = rs, re
 	n := len(a.channels[0])
 	a0, a1 = clamp(a0, 0, i64(n)), clamp(a1, 0, i64(n))
-	out := Audio{rate = a.rate, channels = make([][]f32, len(a.channels), context.temp_allocator)}
+	out := audiofile.Audio{sample_rate = a.sample_rate, channels = make([][]f32, len(a.channels), context.temp_allocator)}
 	for ch, c in a.channels {
 		x := ch
 		switch edit {
@@ -239,16 +213,13 @@ stretch_to_beats :: proc(m: ^Model, index: int, beats: f64) -> fc.Error {
 	if !ok || beats <= 0 do return .Invalid_Data
 	rs, re := pad_region(m, index)
 	in_frames := int(re - rs)
-	out_frames := int(beats * 60 / m.project.bpm * a.rate + 0.5)
+	out_frames := int(beats * 60 / m.project.bpm * a.sample_rate + 0.5)
 	if in_frames < 64 || out_frames < 64 do return .Invalid_Argument
-	s: stretch.Stretch
-	stretch.stretch_preset_default(&s, len(a.channels), f32(a.rate), allocator = context.temp_allocator) or_return
-	defer stretch.stretch_destroy(&s)
 	input := make([][]f32, len(a.channels), context.temp_allocator)
 	for ch, c in a.channels do input[c] = ch[rs:re]
-	out := Audio{rate = a.rate, channels = make([][]f32, len(a.channels), context.temp_allocator)}
+	out := audiofile.Audio{sample_rate = a.sample_rate, channels = make([][]f32, len(a.channels), context.temp_allocator)}
 	for &c in out.channels do c = make([]f32, out_frames, context.temp_allocator)
-	if !stretch.stretch_exact(&s, input, in_frames, out.channels, out_frames) do return .Invalid_Argument
+	if !stretch.stretch_to_fit(input, out.channels, a.sample_rate) do return .Invalid_Argument
 	app.begin(&m.history, "Stretch")
 	defer app.end(&m.history)
 	name := strings.concatenate({pad_name(&m.project.pads[index]), " ", itoa(int(beats)), " beats"}, context.temp_allocator)
@@ -434,10 +405,10 @@ record_poll :: proc(m: ^Model, rec: ^Recording) -> bool {
 		// Its file couldn't be written: nothing to put on the pad.
 		rec.last_failed = take.error != .None || !os.exists(take.path)
 		if rec.last_failed do continue
-		rec.last_peak_db = take_peak_db(take.path)
+		rec.last_peak_db = audiofile.peak_db(take.path) or_else -200
 		start: i64 = 0
 		if r == rec.handle && rec.method == .Threshold {
-			at := first_above(take.path, rec.threshold_db)
+			at := audiofile.first_above(take.path, rec.threshold_db) or_else -1
 			if at < 0 {
 				rec.last_dropped = true // (never loud enough: nothing kept)
 				continue
@@ -457,46 +428,6 @@ record_poll :: proc(m: ^Model, rec: ^Recording) -> bool {
 		return true
 	}
 	return false
-}
-
-// The loudest frame of the WAV at `path`, in dB (-200: silent, or it won't open).
-@(private)
-take_peak_db :: proc(path: string) -> f32 {
-	rd, err := audiofile.open(path, context.temp_allocator)
-	if err != .None do return -200
-	defer audiofile.close(rd)
-	info := audiofile.info(rd)
-	BLOCK :: 4096
-	chans := make([][]f32, info.channels, context.temp_allocator)
-	for &c in chans do c = make([]f32, BLOCK, context.temp_allocator)
-	peak: f32
-	for {
-		n, rerr := audiofile.read(rd, chans, BLOCK)
-		if n <= 0 || rerr != .None do break
-		for c in chans do for v in c[:n] do peak = max(peak, abs(v))
-	}
-	return 20 * f32(math.log10(f64(max(peak, 1e-10))))
-}
-
-// The first frame of the WAV at `path` where any channel passes `db`
-// (-1: none does).
-@(private)
-first_above :: proc(path: string, db: f32) -> i64 {
-	rd, err := audiofile.open(path, context.temp_allocator)
-	if err != .None do return -1
-	defer audiofile.close(rd)
-	info := audiofile.info(rd)
-	level := f32(math.pow(10, f64(db) / 20))
-	BLOCK :: 4096
-	chans := make([][]f32, info.channels, context.temp_allocator)
-	for &c in chans do c = make([]f32, BLOCK, context.temp_allocator)
-	at: i64 = 0
-	for {
-		n, rerr := audiofile.read(rd, chans, BLOCK)
-		if n <= 0 || rerr != .None do return -1
-		for i in 0 ..< n do for c in chans do if abs(c[i]) >= level do return at + i64(i)
-		at += i64(n)
-	}
 }
 
 @(private)

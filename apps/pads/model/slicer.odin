@@ -9,6 +9,7 @@ import app "app:core"
 import fc "fire:core"
 import "fire:dsp"
 import "fire:stretch"
+import tb "fire:timebase"
 
 // The slicer device: a pad's sample sliced in place (see `Slicer`). Slices
 // are kept in order of their starts, the first at the region's start.
@@ -109,7 +110,7 @@ slice_starts :: proc(m: ^Model, index: int, sl: Slicer) -> []i64 {
 		if !ok || len(a.channels) == 0 do break
 		mono := make([]f32, int(hi - lo), context.temp_allocator)
 		for ch in a.channels do for &v, k in mono do v += ch[int(lo) + k] / f32(len(a.channels))
-		found, _ := dsp.detect_onsets(mono, a.rate, {sensitivity = f64(sl.sensitivity)}, context.temp_allocator)
+		found, _ := dsp.detect_onsets(mono, a.sample_rate, {sensitivity = f64(sl.sensitivity)}, context.temp_allocator)
 		for f in found do if f > 0 && len(out) < MAX_SLICER_SLICES do append(&out, lo + f)
 	}
 	return out[:]
@@ -122,7 +123,7 @@ pad_bpm :: proc(m: ^Model, index: int) -> f64 {
 	if pad.warp.bpm > 0 do return pad.warp.bpm
 	lo, hi := pad_region(m, index)
 	if s := pad_sample(m, index); s != nil {
-		if g := guess_bpm(f64(hi - lo) / s.rate, m.project.bpm); g > 0 do return g
+		if g := tb.guess_bpm(f64(hi - lo) / s.rate, m.project.bpm); g > 0 do return g
 	}
 	return m.project.bpm
 }

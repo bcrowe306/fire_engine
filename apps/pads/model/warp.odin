@@ -13,6 +13,7 @@ import app "app:core"
 import "fire:audiofile"
 import "fire:stream"
 import "fire:stretch"
+import tb "fire:timebase"
 
 // A pad's warp: its sample follows the tempo, made longer or shorter (not
 // played faster or slower) as `mode` says, from its own tempo `bpm`.
@@ -47,19 +48,6 @@ warp_ratio :: proc(pad: Pad, tempo: f64) -> f64 {
 	return 1 if abs(r - 1) < 1e-4 else r
 }
 
-// A tempo for a sample `seconds` long: a whole number of beats (1, 2, 4...
-// 64), the tempo nearest `near` between 70 and 180 BPM; 0 if none fits.
-guess_bpm :: proc(seconds, near: f64) -> f64 {
-	if seconds <= 0 do return 0
-	best, dist := 0.0, max(f64)
-	for beats := 1.0; beats <= 64; beats *= 2 {
-		bpm := 60 * beats / seconds
-		if bpm < 70 || bpm > 180 do continue
-		if d := abs(bpm - near); d < dist do best, dist = bpm, d
-	}
-	return best
-}
-
 // Turns pad `index`'s warp on or off (on: guessing its sample's tempo, if
 // it has none yet, from the length it plays).
 set_warp :: proc(m: ^Model, index: int, w: Warp, name := "Warp") {
@@ -68,7 +56,7 @@ set_warp :: proc(m: ^Model, index: int, w: Warp, name := "Warp") {
 	if w.on && w.bpm <= 0 {
 		if s := pad_sample(m, index); s != nil {
 			end := p.end if p.end > 0 else s.frames
-			w.bpm = guess_bpm(f64(end - p.start) / s.rate, m.project.bpm)
+			w.bpm = tb.guess_bpm(f64(end - p.start) / s.rate, m.project.bpm)
 		}
 		if w.bpm <= 0 do w.bpm = m.project.bpm
 	}
@@ -136,19 +124,12 @@ warp_source :: proc(e: ^Engine, index: int, pad: Pad, src: ^stream.Source) -> (o
 render_warp :: proc(j: ^Warp_Job) {
 	defer intrinsics.atomic_store(&j.done, true)
 	defer free_all(context.temp_allocator)
-	a, err := read_audio(j.src_path, context.temp_allocator)
+	a, err := audiofile.read_file(j.src_path, context.temp_allocator)
 	if err != .None do return
-	out, werr := stretch.warp(a.channels, a.rate, j.ratio, j.settings, context.temp_allocator)
+	out, werr := stretch.warp(a.channels, a.sample_rate, j.ratio, j.settings, context.temp_allocator)
 	if werr != .None do return
 	os.make_directory_all(filepath.dir(j.out_path))
-	tmp := strings.concatenate({j.out_path, ".part"}, context.temp_allocator) // whole or not at all
-	ws := audiofile.default_writer_settings(a.rate, len(out))
-	ws.encoding = .Float32
-	w, e := audiofile.writer_create(tmp, ws)
-	if e != .None do return
-	audiofile.writer_write(w, out, len(out[0]))
-	if audiofile.writer_close(w) != .None do return
-	j.ok = os.rename(tmp, j.out_path) == nil
+	j.ok = audiofile.write_file(j.out_path, {out, a.sample_rate}) == .None
 }
 
 // Each sync: renderings that finished (their pads look again); every pad

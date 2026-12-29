@@ -12,7 +12,7 @@ cd "$ROOT"
 
 # package dir (under f_engine/) [: target for OS-specific packages]
 PACKAGES=(
-	core timebase rt dsp graph transport link audiofile audiofile/codecs stream clip record sampler synth fx clap clap/sdk session stretch perform prof
+	core timebase rt dsp graph transport link audiofile audiofile/codecs stream clip record sampler preview synth fx clap clap/sdk session stretch perform harmony prof
 	backend backend/fake backend/jack
 	backend/coreaudio:darwin_arm64 backend/alsa:linux_amd64 backend/wasapi:windows_amd64 backend/asio:windows_amd64
 	midi midi/fake midi/coremidi:darwin_arm64 midi/alsa:linux_amd64 midi/winmm:windows_amd64

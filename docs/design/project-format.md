@@ -52,7 +52,7 @@ What doesn't:
 - **Audio by origin:** `Samples/Imported`, `Samples/Recorded`,
   `Samples/Processed`.
 - **Caches:** outside the project, in the system's cache folder, one folder
-  a project (`cache_place`: named for the project and where it is), safe to
+  a project (`app.cache_place`: named for the project and where it is), safe to
   delete, never copied, trimmed. (At first in the project's `cache/`; moved
   out because renderings outweighed the samples and travelled with the
   project. Takes being recorded stay in the project: they can't be made
@@ -134,9 +134,10 @@ audio part's comp); of the rest, the newest are kept up to 1 GB
 the older go; half-made `.part` files go; an older project's `warped/`
 and `renders/` go (nothing names them now), and the `cache/warp` and
 `cache/comp` an earlier Pads left in the project. `cache/recording` is left
-alone. Then `cache_sweep`: the folders of projects no longer there go, and
-past 4 GB in all (`CACHE_ALL_BYTES`) those of the projects closed longest
-ago, but not one used in the last day (another Pads may have it open).
+alone. Then `app.cache_sweep` (app/core/cache.odin): the folders of
+projects no longer there go, and past 4 GB in all (`CACHE_ALL_BYTES`) those
+of the projects closed longest ago, but not one used in the last day
+(another Pads may have it open).
 Moving a project (a rename, a new one saved) moves its folder;
 discarding an unsaved one, or moving one to the Trash, removes it. Deleting
 any of it by hand is always safe: it renders again.

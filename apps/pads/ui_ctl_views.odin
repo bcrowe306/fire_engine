@@ -72,7 +72,7 @@ ctl_browser :: proc(ctx: ^View_Ctx, full: im.Vec2) {
 	t := ui.theme()
 	dl := im.GetWindowDrawList()
 	o := im.GetWindowPos()
-	pm.browser_set_project(b, a.m.project.dir)
+	app.browser_set_project(b, a.m.project.dir)
 	inp := ctx.input
 	pressed :: proc(inp: ^pa.View_Input, b: pa.View_Button) -> bool { return inp != nil && inp.pressed[int(b)] }
 	top := o.y + CTL_PLOT_Y
@@ -136,12 +136,12 @@ ctl_browser :: proc(ctx: ^View_Ctx, full: im.Vec2) {
 	}
 	if folders {
 		if p, _ := ctl_button(ctx, 0, ui.ICON_ARROW_RIGHT + "  Forward", false, full); p && len(b.forward) > 0 do pa.browser_forward(&a.api)
-		fav := pm.is_favorite(b, b.root)
+		fav := app.is_favorite(b, b.root)
 		if p, _ := ctl_button(ctx, 1, ui.ICON_STAR + "  Favourite", fav, full); p && b.root != "" && !fav do pa.browser_add_favorite(&a.api, b.root, "")
 		ctl_upper(ctx, 0, ui.ICON_ARROW_LEFT + "  Back", false)
 		ctl_upper(ctx, 1, ui.ICON_ARROW_UP + "  Up", false)
 		if pressed(inp, .Upper_1) && len(b.back) > 0 do pa.browser_back(&a.api)
-		if pressed(inp, .Upper_2) && pm.parent_of(b.root) != "" do pa.browser_up(&a.api)
+		if pressed(inp, .Upper_2) && app.parent_of(b.root) != "" do pa.browser_up(&a.api)
 	}
 	// The list (encoders 3 and 4).
 	items := lib_items(a)
