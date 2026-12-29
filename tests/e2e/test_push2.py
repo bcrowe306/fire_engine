@@ -20,7 +20,7 @@ USER_MODE = "F0 00 21 1D 01 01 0A 01 F7"
 @pytest.fixture
 def pads(request):
     out = os.path.join(ROOT, ".build", "app", "e2e", request.node.name)
-    p = Pads(out_dir=out, extra=["--fake-midi", "--fake-usb"])
+    p = Pads(out_dir=out, extra=["--fake-midi", "--fake-usb"], paced=True)
     yield p
     p.close()
 
@@ -379,7 +379,7 @@ def test_a_dialog_in_the_window_shows_on_the_push(pads):
     assert pads.api("ui_dialog")["open"]
     assert pads.api("ui_dialog_title") == "About Pads"
     display_png(pads, os.path.join(pads.out_dir, "push2_dialog.png"))
-    press(pads, 21)  # its second choice: Close
+    press(pads, 22)  # its third choice: Close (after Show licences, Copy version)
     pads.wait(10)
     assert not pads.api("ui_dialog")["open"]
     # One it can't answer: where to.
@@ -707,6 +707,7 @@ def test_repeat_is_pads_note_repeat_held_latched_and_its_settings(pads):
     pads.wait(3)
     assert comes_true(pads, lambda: pads.api("perform_note_repeat") == True)
     pads.cmd("midiport play push 90 24 64")  # a pad played meanwhile: no settings on its hold
+    pads.wait(5)  # (as long as a finger's tap: Repeat looks at the pads every 40 ms)
     pads.cmd("midiport play push 80 24 00")
     pads.wait(40)
     pads.cmd("midiport play push B0 38 00")  # let go: off
@@ -761,7 +762,10 @@ def test_mix_is_pads_mixer_strips_for_the_selected_pads_eight(pads, fixtures):
     pads.api("pad_play", pad=0, on=False)
     # Delete held, an encoder touched: back to 0 dB.
     pads.cmd("midiport play push B0 76 7F")
-    turn(pads, 1, 0)
+    pads.cmd("midiport play push 90 01 7F")
+    pads.wait(5)  # (a finger's touch, not one within a frame)
+    pads.cmd("midiport play push 90 01 00")
+    pads.wait(3)
     pads.cmd("midiport play push B0 76 00")
     pads.wait(5)
     assert pads.api("pad_state", pad=1)["volume"] == 0
@@ -1501,7 +1505,7 @@ def test_song_lanes_ripple_and_the_clip_knob_steps_through_them(pads):
 
 def test_the_project_manager_opens_at_start_and_the_push_shows_it(request):
     out = os.path.join(ROOT, ".build", "app", "e2e", request.node.name)
-    p = Pads(out_dir=out, extra=["--fake-midi", "--fake-usb"], start_page=True)
+    p = Pads(out_dir=out, extra=["--fake-midi", "--fake-usb"], start_page=True, paced=True)
     try:
         p.wait(5)
         assert p.api("ui_start_page")  # (no project to open: the project manager)

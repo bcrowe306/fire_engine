@@ -7,7 +7,8 @@ import "core:strings"
 // The folders in a project folder files are made in (see
 // docs/design/project-format.md). Every file the project plays is in its
 // samples table, under `Samples/`; everything under `cache/` can be made
-// again and is never copied.
+// again and is never copied. Warp and comp renderings are kept outside the
+// project when the app gives them a place (`cache_folder`).
 Project_Folder :: enum {
 	Imported,  // `Samples/Imported`: files brought in (the browser, a drop, Add Take File)
 	Recorded,  // `Samples/Recorded`: sampled into pads, audio tracks' takes

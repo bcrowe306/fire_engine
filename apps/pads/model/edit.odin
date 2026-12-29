@@ -17,6 +17,7 @@ Model :: struct {
 	defaults: Project_Defaults, // what a new project starts with (the app's settings)
 	passes_to_tracks: bool, // recording audio: each loop pass after the first onto a track of its own (an app setting)
 	pass_runs: [PADS]Pass_Run, // the tracks this recording's passes went to
+	cache_root: string, // the folder projects' renderings are kept in, each its own (set before `model_init`, and kept by whoever set it; "": in the project)
 }
 
 // Where a recording's passes went (see `Model.passes_to_tracks`).
@@ -112,6 +113,7 @@ set_voice :: proc(m: ^Model, index: int, key: int, name: string, v: Voice) {
 // Prepares the model for a project in `dir` on `host`.
 model_init :: proc(m: ^Model, host: ^app.Host, dir: string, bus: ^app.Bus = nil) -> fc.Error {
 	project_init(&m.project, dir)
+	project_cache_place(&m.project, m.cache_root)
 	app.history_init(&m.history, m, bus = bus)
 	m.engine.preview = {volume = -6, auto_play = true}
 	return engine_init(&m.engine, host, &m.project)

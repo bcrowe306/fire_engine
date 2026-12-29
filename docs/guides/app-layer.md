@@ -85,7 +85,11 @@ im.PopFont()
 
 Lucide's icons are merged into each weight, so labels mix icons and text:
 `ui.ICON_PLAY + "  Play"`. `app/ui/icons.odin` has a constant for each of
-Lucide's 2,342 icons.
+Lucide's 2,342 icons. Pads' releases are built with
+`-define:FIRE_ICONS_USED=true`: the font then has only the icons the sources
+name (45 KB, not 986 KB). After using a new icon, run
+`python3 scripts/icons_font.py` (needs fontTools) and commit
+`vendor/fonts/Lucide/lucide-used.*`; a release build fails if one is missing.
 
 ## Widgets
 

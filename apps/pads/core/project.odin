@@ -41,6 +41,7 @@ Folders :: struct {
 	settings: string, // settings.ini's folder: templates, the open-project marker
 	prefs:    string, // the recent list (--prefs's, else `settings`)
 	unsaved:  string, // the default for new projects (Music/Pads/Unsaved; with --prefs, in it)
+	cache:    string, // projects' renderings, each project's in its own folder ("": in the projects)
 	projects: string, // where a quick save puts an untitled project, unless the "project.folder" setting says (Documents; with --prefs, in it)
 }
 
@@ -89,6 +90,7 @@ files_destroy :: proc(f: ^Files) {
 	delete(f.folders.prefs)
 	delete(f.folders.unsaved)
 	delete(f.folders.projects)
+	delete(f.folders.cache)
 	f^ = {}
 }
 
@@ -139,6 +141,7 @@ unsaved_new :: proc(c: ^Core) -> string {
 unsaved_discard :: proc(c: ^Core, dir: string) {
 	if dir == "" || dir == c.m.project.dir || !is_unsaved(c, dir) do return
 	os.remove_all(dir)
+	pm.cache_forget(c.files.folders.cache, dir)
 }
 
 // Where the user's project templates are (each a project folder; temporary).
@@ -291,6 +294,7 @@ project_trash :: proc(c: ^Core, dir: string) -> Outcome {
 	to, _ := filepath.join({trash, name}, context.temp_allocator)
 	for k := 2; os.exists(to); k += 1 do to, _ = filepath.join({trash, fmt.tprintf("%s %d", name, k)}, context.temp_allocator)
 	if os.rename(dir, to) != nil do return outcome(c, .Io, "could not move it to the Trash")
+	pm.cache_forget(c.files.folders.cache, dir)
 	recent_remove(c, dir)
 	return .Ok
 }

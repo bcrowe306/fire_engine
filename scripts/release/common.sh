@@ -19,9 +19,11 @@ build_pads() {
 	for f in "$ROOT"/third_party/link/lib/*abl_link*; do [ -e "$f" ] && LINKC="on"; done
 	local USB="false" # libusb (task deps:libusb): control surfaces' USB displays
 	for f in "$ROOT"/vendor/libusb/lib/*/libusb.*; do [ -e "$f" ] && USB="true"; done
+	# The icon font with only the icons used: every one of them in it?
+	"$(command -v python3 || command -v python)" "$ROOT/scripts/icons_font.py" --check
 	odin build "$ROOT/apps/pads" -collection:fire="$ROOT/f_engine" -collection:app="$ROOT/app" \
 		-collection:deps="$ROOT/vendor" -collection:fsurf="$ROOT/extern/fire-surface" -collection:padslink="$ROOT/apps/pads/link/$LINKC" \
-		-define:PADS_COMMIT="\"$COMMIT\"" -define:PADS_DATE="\"$DATE\"" -define:FIRE_LIBUSB=$USB \
+		-define:PADS_COMMIT="\"$COMMIT\"" -define:PADS_DATE="\"$DATE\"" -define:FIRE_LIBUSB=$USB -define:FIRE_ICONS_USED=true \
 		${EXTRA_BUILD:-} $MINOS -o:speed -debug -vet -strict-style -out:"$1"
 	echo "built $1 (Link: $LINKC, libusb: $USB)"
 }

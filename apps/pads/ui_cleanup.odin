@@ -73,7 +73,7 @@ draw_cleanup :: proc(a: ^App) {
 					im.Checkbox(fmt.ctprintf("##c%d", k), &st.ticked[k])
 					ui.name(fmt.tprintf("clean up %d", k + 1))
 					im.TableNextColumn()
-					rel := strings.trim_prefix(strings.trim_prefix(f.path, dir), "/")
+					rel := strings.trim_prefix(strings.trim_prefix(f.path, dir), "/") if f.kind != .Cache else "Warp and comp renderings"
 					im.TextUnformatted(fmt.ctprintf("%s", rel))
 					im.TableNextColumn()
 					switch f.kind {

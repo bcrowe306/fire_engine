@@ -236,8 +236,8 @@ records.
     the pitch with it). Its own tempo is guessed from its length (a
     whole number of beats; drag or type it, or the wand guesses again);
     its beats are drawn over the waveform (bars numbered). The warped
-    sound is rendered in the background into the project's `cache/warp/`
-    folder, kept there for the next time, and played once ready (it
+    sound is rendered in the background into Pads' cache folder (see
+    [the project's folder](#projects)), kept there for the next time, and played once ready (it
     shows "Rendering..." until then, the ratio after). Warped, the pad's
     **Transpose** (and Fine) keeps its timing: Tones and Complex shift the
     pitch in the stretch, Beats re-pitches each piece where it falls (its
@@ -1471,10 +1471,19 @@ in `Samples/`, by where it came from: `Imported/` (files brought in, copied
 there), `Recorded/` (sampled into pads, audio tracks' takes) and
 `Processed/` (bounces, freezes, consolidations, edits' results, exports to
 a pad). Every new file gets a name no file there has: nothing is ever
-written over. `cache/` holds what can be made again (warp and comp
-renderings): deleting it is safe. Closing a project trims it: what the
-project plays stays, and of the rest the newest 1 GB. A project moves as one folder, between
-systems too (its paths are stored relative, with `/`).
+written over. A project moves as one folder, between systems too (its paths
+are stored relative, with `/`).
+
+What Pads can make again (warp and comp renderings) isn't in the project
+but in the system's folder for caches, a folder for each project:
+`~/Library/Caches/Pads` on macOS, `%LOCALAPPDATA%\Pads\Cache` on Windows,
+`~/.cache/pads` on Linux (a portable Pads: `Cache`, beside its settings).
+Deleting it is safe: opened on another machine, or with the cache gone, a
+project renders again. Renaming or saving a new project takes its
+renderings along. Closing a project trims them: what it plays stays, and of
+the rest the newest 1 GB; and past 4 GB for all projects, those closed
+longest ago go. Projects from before kept them in their own `cache/`: Pads
+empties that when it closes them.
 
 Projects from before keep their `samples/` folder: it still opens, and
 new files go to the new folders.

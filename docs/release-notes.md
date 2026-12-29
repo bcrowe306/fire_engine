@@ -48,6 +48,10 @@ one (and are converted), but things will change, and some will break.
   Pads > Show licences, or `pads --licenses`). Debug symbols are a separate
   download (`-symbols.zip`, `.debug`), so the packages are about half the
   size.
+- **Smaller project folders**: warp and comp renderings are kept in the
+  system's cache folder, not in the project, so a project holds only what
+  is its own. (A project from before empties its `cache/` when closed.)
+  Two samples of the same file name no longer share a warp's rendering.
 - **Fixes**: no pop at a synth note's start; envelopes without corners;
   Sync LFOs follow the sequencer; the knob menu's ImGui error; the
   slicer's playhead when warped; the Browser's arrow keys; Pads starting

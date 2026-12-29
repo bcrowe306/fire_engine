@@ -271,6 +271,27 @@ app_folder :: proc(allocator := context.allocator) -> string {
 	return strings.clone(dir, allocator)
 }
 
+// The user's folder for what `app` can make again (macOS ~/Library/Caches/
+// <app>, Windows %LOCALAPPDATA%\<app>\Cache, Linux $XDG_CACHE_HOME/<app> or
+// ~/.cache/<app>): the system or the user may empty it. "" if unknown.
+user_cache_folder :: proc(app: string, allocator := context.allocator) -> string {
+	base, name, sub: string
+	home := os.get_env("HOME", context.temp_allocator)
+	name = app
+	when ODIN_OS == .Darwin {
+		if home != "" do base, _ = filepath.join({home, "Library", "Caches"}, context.temp_allocator)
+	} else when ODIN_OS == .Windows {
+		base, sub = os.get_env("LOCALAPPDATA", context.temp_allocator), "Cache"
+	} else {
+		name = strings.to_lower(app, context.temp_allocator)
+		base = os.get_env("XDG_CACHE_HOME", context.temp_allocator)
+		if base == "" && home != "" do base, _ = filepath.join({home, ".cache"}, context.temp_allocator)
+	}
+	if base == "" do return ""
+	p, _ := filepath.join({base, name, sub}, allocator)
+	return p
+}
+
 // The user's configuration folder for `app`.
 user_config_folder :: proc(app: string, allocator := context.allocator) -> string {
 	p: string

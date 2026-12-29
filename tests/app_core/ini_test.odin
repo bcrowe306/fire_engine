@@ -72,6 +72,11 @@ ini_save_and_load :: proc(t: ^testing.T) {
 	when ODIN_OS == .Darwin do testing.expectf(t, strings.has_suffix(folder, "Library/Application Support/Pads"), "%s", folder)
 	when ODIN_OS == .Linux do testing.expectf(t, strings.has_suffix(folder, "pads"), "%s", folder)
 	when ODIN_OS == .Windows do testing.expectf(t, strings.has_suffix(folder, "Pads"), "%s", folder)
+	cache := app.user_cache_folder("Pads", context.temp_allocator)
+	when ODIN_OS == .Darwin do testing.expectf(t, strings.has_suffix(cache, "Library/Caches/Pads"), "%s", cache)
+	when ODIN_OS == .Linux do testing.expectf(t, strings.has_suffix(cache, "/pads"), "%s", cache)
+	when ODIN_OS == .Windows do testing.expectf(t, strings.has_suffix(cache, "Pads\\Cache"), "%s", cache)
+	testing.expect(t, cache != folder, "not where the settings are")
 	p, portable := app.settings_file_path("Pads", "settings.ini", context.temp_allocator)
 	testing.expect(t, !portable && strings.has_prefix(p, folder), "not portable: the user's folder")
 }

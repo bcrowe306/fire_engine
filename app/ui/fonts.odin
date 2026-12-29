@@ -8,8 +8,15 @@ import im "deps:imgui"
 @(private) OPEN_SANS_SEMIBOLD := #load("../../vendor/fonts/OpenSans/OpenSans-SemiBold.ttf")
 @(private) OPEN_SANS_BOLD := #load("../../vendor/fonts/OpenSans/OpenSans-Bold.ttf")
 // Lucide icons (ISC licence; vendor/fonts/Lucide/LICENSE), merged into each
-// text font so labels can mix icons and text (see icons.odin).
-@(private) LUCIDE := #load("../../vendor/fonts/Lucide/lucide.ttf")
+// text font so labels can mix icons and text (see icons.odin). All of them,
+// or with -define:FIRE_ICONS_USED=true (Pads' releases) only those the
+// sources use, a megabyte less (scripts/icons_font.py makes and checks it).
+@(private) FIRE_ICONS_USED :: #config(FIRE_ICONS_USED, false)
+when FIRE_ICONS_USED {
+	@(private) LUCIDE := #load("../../vendor/fonts/Lucide/lucide-used.ttf")
+} else {
+	@(private) LUCIDE := #load("../../vendor/fonts/Lucide/lucide.ttf")
+}
 @(private) icon_ranges := [3]im.Wchar{ICON_MIN, ICON_MAX, 0}
 
 // The fonts the theme uses. Sizes are chosen per use with `im.PushFont(f,

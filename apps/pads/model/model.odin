@@ -314,6 +314,7 @@ Project :: struct {
 	song_mode: bool, // play the song, not the current sequence
 	switch_at: Switch_At, // when a sequence picked while playing takes over
 	dir:     string, // the project folder (see project_paths.odin)
+	cache:   string, // where its renderings are kept, outside it ("": in it, under `cache/`; see cache.odin)
 	strings: strings.Intern, // sample names and paths
 }
 

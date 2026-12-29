@@ -283,6 +283,7 @@ main :: proc() {
 		}
 	}
 	defer app.host_destroy(&a.host)
+	a.m.cache_root = a.files.folders.cache
 	if pm.model_init(&a.m, &a.host, project, &a.bus) != .None {
 		fmt.eprintln("pads: could not start the engine")
 		os.exit(1)
@@ -295,7 +296,10 @@ main :: proc() {
 	defer pc.launch_destroy(&a.core)
 	// (After the model is gone, its files let go: an unsaved project left
 	// without saving.)
-	defer if a.files.discard != "" && pc.is_unsaved(&a.core, a.files.discard) do os.remove_all(a.files.discard)
+	defer if a.files.discard != "" && pc.is_unsaved(&a.core, a.files.discard) {
+		os.remove_all(a.files.discard)
+		pm.cache_forget(a.files.folders.cache, a.files.discard)
+	}
 	defer pm.model_destroy(&a.m)
 	// Control surfaces (fire-surface): the libraries in Pads' Surfaces
 	// folder, FSURF_PATH and the system's, and --surface's; each gets the API
@@ -782,6 +786,15 @@ files_init :: proc(a: ^App) {
 	case:
 		if d := sdl.GetUserFolder(.MUSIC); d != nil do f.unsaved, _ = filepath.join({string(d), "Pads", "Unsaved"})
 		else do f.unsaved, _ = filepath.join({settings_folder(a), "Unsaved"})
+	}
+	// Projects' renderings: the system's folder for caches (with --prefs, or
+	// settings beside a portable Pads: beside them), so a project folder
+	// holds only its own. One that can't be made: in the projects.
+	if a.prefs != "" || a.settings.portable do f.cache, _ = filepath.join({settings_folder(a), "Cache"})
+	else do f.cache = app.user_cache_folder("Pads")
+	if f.cache != "" && os.make_directory_all(f.cache) != nil && !os.is_dir(f.cache) {
+		delete(f.cache)
+		f.cache = ""
 	}
 	a.hooks = {
 		user = a,

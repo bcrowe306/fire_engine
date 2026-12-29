@@ -71,9 +71,15 @@ unused_files :: proc(m: ^Model, extra: []app.Id = nil) -> []Unused_File {
 		if err != nil do continue
 		append(&out, Unused_File{strings.clone(it.value.path, context.temp_allocator), fi.size, .Undo_Only, it.id})
 	}
-	cache, _ := filepath.join({p.dir, CACHE_FOLDER}, context.temp_allocator)
-	if os.is_dir(cache) {
-		if n := folder_bytes(cache); n > 0 do append(&out, Unused_File{cache, n, .Cache, 0})
+	cache := p.cache
+	n: i64
+	if cache != "" do n = folder_bytes(cache_folder(p, .Warp)) + folder_bytes(cache_folder(p, .Comp)) // (not the note of whose it is)
+	else {
+		cache, _ = filepath.join({p.dir, CACHE_FOLDER}, context.temp_allocator)
+		n = folder_bytes(cache)
+	}
+	if n > 0 {
+		 append(&out, Unused_File{cache, n, .Cache, 0})
 	}
 	slice.sort_by(out[:], proc(a, b: Unused_File) -> bool { return a.size > b.size })
 	return out[:]

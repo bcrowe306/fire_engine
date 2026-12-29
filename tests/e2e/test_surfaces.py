@@ -28,7 +28,7 @@ def surfaces():
 @pytest.fixture
 def pads(request, surfaces):
     out = os.path.join(ROOT, ".build", "app", "e2e", request.node.name)
-    p = Pads(out_dir=out, extra=surfaces)
+    p = Pads(out_dir=out, extra=surfaces, paced=True)
     yield p
     p.close()
 

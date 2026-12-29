@@ -50,11 +50,14 @@ class Pads:
 
     headless: no window (default: E2E_HEADLESS=1, or not on macOS).
     fake: the simulated audio driver (default True: no sound card needed).
+    paced: the frames `wait` counts last as long as a display's (1/60 s): for
+    control surfaces, which refresh in real time (headless, a frame may take
+    half a millisecond: a surface wouldn't have refreshed in ten).
     size: the control size ("compact", the size the tests' positions were
     written for; None: as Settings says, Comfortable by default).
     """
 
-    def __init__(self, headless=None, fake=True, out_dir=None, project=None, prefs=None, extra=(), size="compact", start_page=False):
+    def __init__(self, headless=None, fake=True, out_dir=None, project=None, prefs=None, extra=(), size="compact", start_page=False, paced=False):
         if headless is None:
             headless = os.environ.get("E2E_HEADLESS", "1" if platform.system() != "Darwin" else "0") == "1"
         self.tmp = tempfile.mkdtemp(prefix="pads_e2e_")
@@ -98,6 +101,7 @@ class Pads:
         self.file = self.sock.makefile("rw", encoding="utf-8", newline="\n")
         self.closed = False
         self.crashed = False
+        self.paced = paced
         self._events = []  # pushed by the app between answers (subscriptions)
         self.wait(10)  # the docked layout settles over the first frames
 
@@ -254,7 +258,12 @@ class Pads:
         self.wait(2)
 
     def wait(self, frames=1):
-        self.cmd(f"wait {frames}")
+        if not self.paced:
+            self.cmd(f"wait {frames}")
+            return
+        for _ in range(frames):
+            self.cmd("wait 1")
+            time.sleep(1 / 60)
 
     def has(self, label, window=None):
         """Whether an item labelled `label` shows now."""

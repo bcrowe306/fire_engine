@@ -47,6 +47,7 @@ model_save_as :: proc(m: ^Model, dir: string) -> fc.Error {
 	for &it, k in p.samples.items do it.value.path = intern(p, paths[k])
 	p.dir = intern(p, dir)
 	mark_all_sources_stale(&m.engine)
+	project_cache_place(p, m.cache_root)
 	return model_save(m)
 }
 
@@ -155,7 +156,8 @@ copy_project :: proc(from, to: string) -> fc.Error {
 	return copy_tree(from, to, true)
 }
 
-// Moves the project's folder to `dir` (a rename): its samples go with it.
+// Moves the project's folder to `dir` (a rename): its samples go with it,
+// and its renderings kept outside it.
 // Saves it there.
 model_move :: proc(m: ^Model, dir: string) -> fc.Error {
 	p := &m.project
@@ -166,7 +168,13 @@ model_move :: proc(m: ^Model, dir: string) -> fc.Error {
 		if strings.has_prefix(s.path, old) do s.path = intern(p, strings.concatenate({dir, s.path[len(old):]}, context.temp_allocator))
 	}
 	p.dir = intern(p, dir)
-	mark_all_sources_stale(&m.engine)
+	mark_all_sources_stale(&m.engine) // (renderings under way finished, files let go)
+	cache := p.cache
+	project_cache_place(p, m.cache_root)
+	if cache != "" && cache != p.cache && os.is_dir(cache) {
+		os.remove_all(p.cache) // (a project's that was there before)
+		if os.rename(cache, p.cache) == nil do cache_mark(p) // (else rendered again)
+	}
 	return model_save(m)
 }
 
@@ -231,6 +239,7 @@ load_from :: proc(m: ^Model, dir, path: string) -> fc.Error {
 	fresh := new(Project) // big: not on the stack
 	defer free(fresh)
 	project_init(fresh, dir)
+	project_cache_place(fresh, m.cache_root)
 	if lerr := project_read(fresh, l); lerr != .None {
 		project_destroy(fresh)
 		return lerr
@@ -1381,6 +1390,7 @@ model_new :: proc(m: ^Model, dir: string) -> fc.Error {
 	app.history_destroy(&m.history)
 	project_destroy(&m.project)
 	project_init(&m.project, dir)
+	project_cache_place(&m.project, m.cache_root)
 	apply_defaults(&m.project, m.defaults)
 	app.history_init(&m.history, m, bus = bus)
 	return engine_init(&m.engine, host, &m.project)

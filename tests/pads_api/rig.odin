@@ -42,7 +42,9 @@ rig_make :: proc(t: ^testing.T, name: string, midi_driver: ^app.Midi_Driver = ni
 	c.files.folders.prefs = strings.clone(c.files.folders.settings)
 	c.files.folders.unsaved, _ = filepath.join({r.dir, "Unsaved"})
 	c.files.folders.projects, _ = filepath.join({r.dir, "Projects"})
+	c.files.folders.cache, _ = filepath.join({r.dir, "Cache"})
 	os.make_directory_all(c.files.folders.settings)
+	c.m.cache_root = c.files.folders.cache
 	testing.expect_value(t, pm.model_init(&c.m, &c.host, r.dir), fc.Error.None)
 	testing.expect_value(t, pm.model_new(&c.m, r.dir), fc.Error.None)
 	pa.api_init(&r.api, c)

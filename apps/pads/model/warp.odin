@@ -77,14 +77,15 @@ set_warp :: proc(m: ^Model, index: int, w: Warp, name := "Warp") {
 	set_pad(m, index, .Warp, name, p)
 }
 
-// Where pad `pad`'s rendering at `ratio` goes: named for the sample, the
-// mode and the ratio, so each is made once.
+// Where pad `pad`'s rendering at `ratio` goes: named for the sample (its
+// name, and `source_key`: two samples of one name are two renderings), its
+// tempo, the mode and the ratio, so each is made once.
 @(private)
 warp_path :: proc(p: ^Project, sample_path: string, w: Warp, ratio: f64, transpose := 0.0) -> string {
 	base := strings.trim_suffix(filepath.base(sample_path), filepath.ext(sample_path))
-	name := fmt.tprintf("%s.%v.%v.%d.%d.wav", base, w.mode, w.grain, 1 if w.fill_gaps else 0, int(math.round(ratio * 100_000)))
-	if transpose != 0 do name = fmt.tprintf("%s.%v.%v.%d.%d.t%d.wav", base, w.mode, w.grain, 1 if w.fill_gaps else 0, int(math.round(ratio * 100_000)), int(math.round(transpose * 100)))
-	path, _ := filepath.join({project_folder(p.dir, .Warp), name}, context.temp_allocator)
+	name := fmt.tprintf("%s.%016x.%v.%v.%d.b%d.%d", base, source_key(p, sample_path), w.mode, w.grain, 1 if w.fill_gaps else 0, int(math.round(w.bpm * 1000)), int(math.round(ratio * 100_000)))
+	if transpose != 0 do name = fmt.tprintf("%s.t%d", name, int(math.round(transpose * 100)))
+	path, _ := filepath.join({cache_folder(p, .Warp), strings.concatenate({name, ".wav"}, context.temp_allocator)}, context.temp_allocator)
 	return path
 }
 
@@ -121,6 +122,7 @@ warp_source :: proc(e: ^Engine, index: int, pad: Pad, src: ^stream.Source) -> (o
 	}
 	for j in e.warp_jobs do if j.out_path == path || j.pad == index do return src, 1, false // rendering (when it ends, the pad looks again)
 	beat := s.rate * 60 / pad.warp.bpm
+	cache_mark(e.project)
 	j := new(Warp_Job)
 	j^ = {src_path = strings.clone(s.path), out_path = strings.clone(path), pad = index, ratio = r,
 		settings = {mode = pad.warp.mode, grain = pad.warp.grain, beat_frames = beat, fill_gaps = pad.warp.fill_gaps, transpose = tr}}

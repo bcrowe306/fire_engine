@@ -98,15 +98,16 @@ comp_path :: proc(p: ^Project, slot, pad: int, x: Audio_Part) -> string {
 	x := x
 	h := hash.fnv64a(transmute([]u8)fmt.tprintf("%v|%v|%v|%v", x.regions[:x.count], seq_beats(p, p.sequences[slot]), p.clips[slot][pad].bpm, part_beats(p, slot, pad)))
 	for t in x.takes[:x.take_count] {
-		if s := app.store_get(&p.samples, t); s != nil do h ~= hash.fnv64a(transmute([]u8)s.path) * 31
+		if s := app.store_get(&p.samples, t); s != nil do h = h * 31 ~ source_key(p, s.path)
 	}
-	path, _ := filepath.join({project_folder(p.dir, .Comp), fmt.tprintf("comp %d %d %016x.wav", slot + 1, pad + 1, h)}, context.temp_allocator)
+	path, _ := filepath.join({cache_folder(p, .Comp), fmt.tprintf("comp %d %d %016x.wav", slot + 1, pad + 1, h)}, context.temp_allocator)
 	return path
 }
 
 @(private)
 comp_start :: proc(e: ^Engine, slot, pad: int, x: Audio_Part, path: string) {
 	p := e.project
+	cache_mark(p)
 	j := new(Comp_Job)
 	j.part = x
 	for t, k in j.part.takes[:x.take_count] {

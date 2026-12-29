@@ -91,11 +91,11 @@ Keywords=sampler;sequencer;drum machine;music;"
 # A file system tree of what goes where, for both packages.
 tree() {
 	local R="$1"
-	mkdir -p "$R/usr/bin" "$R/usr/share/applications" "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/1024x1024/apps" "$R/usr/share/doc/pads"
+	mkdir -p "$R/usr/bin" "$R/usr/share/applications" "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/512x512/apps" "$R/usr/share/doc/pads"
 	cp "$L/pads" "$R/usr/bin/pads"
 	printf '%s\n' "$DESKTOP" > "$R/usr/share/applications/pads.desktop"
 	cp "$ROOT/apps/pads/assets/icon_256.png" "$R/usr/share/icons/hicolor/256x256/apps/pads.png"
-	cp "$ROOT/apps/pads/assets/icon.png" "$R/usr/share/icons/hicolor/1024x1024/apps/pads.png"
+	cp "$ROOT/apps/pads/assets/icon_512.png" "$R/usr/share/icons/hicolor/512x512/apps/pads.png"
 	collect_licenses "$R/usr/share/doc/pads/LICENSES"
 }
 

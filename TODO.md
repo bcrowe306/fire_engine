@@ -34,6 +34,9 @@ plan before it is built.
   - Surfaces linked into Pads, not only loaded (iOS and Android).
   - Scripted surfaces in Lua (or Luau): user surfaces on iPad and Android,
     MIDI only there; scripts kept off the audio thread by the claim table.
+- **Portability: on real machines.** Pads on a Raspberry Pi 4 or 5 (only the
+  ARM cloud machine so far), the .deb installed on Debian 12 and Ubuntu
+  22.04, and Pads' window on Windows from the bare .exe.
 - **Several strips at once: more fields.** Inserts and EQ are not yet
   edited across selected channel strips.
 

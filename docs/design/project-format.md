@@ -51,8 +51,12 @@ What doesn't:
   chooses. Left-over unsaved projects are offered on start, like a backup.
 - **Audio by origin:** `Samples/Imported`, `Samples/Recorded`,
   `Samples/Processed`.
-- **Caches:** `cache/` in the project, safe to delete, never copied,
-  trimmed.
+- **Caches:** outside the project, in the system's cache folder, one folder
+  a project (`cache_place`: named for the project and where it is), safe to
+  delete, never copied, trimmed. (At first in the project's `cache/`; moved
+  out because renderings outweighed the samples and travelled with the
+  project. Takes being recorded stay in the project: they can't be made
+  again.)
 - **Unused files:** File > Clean Up Project lists them and moves them to
   the Trash. Nothing is removed by itself.
 
@@ -65,12 +69,23 @@ Name.pads/
     Imported/      files brought in (browser, drag, Add Take File)
     Recorded/      sampled into pads (Recording-N.wav), audio tracks' takes (A1 seq 1.wav)
     Processed/     bounces, bounces in place, freezes, consolidations, normalize/edit results, export to pad
-  cache/           rebuilt on demand, never copied
-    warp/          warp renderings
-    comp/          comp renderings
+  cache/           never copied
     recording/     audio tracks' takes while recorded (folded into Recorded, then removed)
   .autosave/       the backup
+
+<caches>/Name <hash of the folder's path>/
+  project.txt      whose it is
+  warp/            warp renderings, rebuilt on demand
+  comp/            comp renderings
 ```
+
+`<caches>` is `Folders.cache`: `app.user_cache_folder` (macOS
+`~/Library/Caches/Pads`, Windows `%LOCALAPPDATA%\Pads\Cache`, Linux
+`~/.cache/pads`), or `Cache` in the settings' folder for a portable Pads and
+with `--prefs`. With none (it can't be made), renderings are in the project's
+`cache/warp` and `cache/comp`. A rendering's name has a key of its source
+(its place in the project, size and time written), so two samples of one
+name, or a new project where another was, never share one.
 
 Rules:
 
@@ -117,8 +132,14 @@ stays (each warped pad at the project's tempo and every sequence's, each
 audio part's comp); of the rest, the newest are kept up to 1 GB
 (`CACHE_KEEP_BYTES`: a warp mode or comp undone comes back at once) and
 the older go; half-made `.part` files go; an older project's `warped/`
-and `renders/` go (nothing names them now). `cache/recording` is left
-alone. Deleting `cache/` by hand is always safe: it renders again.
+and `renders/` go (nothing names them now), and the `cache/warp` and
+`cache/comp` an earlier Pads left in the project. `cache/recording` is left
+alone. Then `cache_sweep`: the folders of projects no longer there go, and
+past 4 GB in all (`CACHE_ALL_BYTES`) those of the projects closed longest
+ago, but not one used in the last day (another Pads may have it open).
+Moving a project (a rename, a new one saved) moves its folder;
+discarding an unsaved one, or moving one to the Trash, removes it. Deleting
+any of it by hand is always safe: it renders again.
 
 ## Clean Up Project
 
