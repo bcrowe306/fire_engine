@@ -89,6 +89,11 @@ offscreen_destroy :: proc(o: ^Offscreen) {
 offscreen_collect :: proc(o: ^Offscreen) {
 	d := o.p.device
 	if o.fence == nil || !sdl.QueryGPUFence(d, o.fence) do return
+	// Waited for though it is done: that is when SDL takes the frame's command
+	// buffer back. Only polled and released, its fence is the next submit's
+	// (reset), the frame never looks finished, and on Vulkan its memory stays
+	// (30 MB a second headless, where no window frame's submit clears it).
+	_ = sdl.WaitForGPUFences(d, true, &o.fence, 1)
 	sdl.ReleaseGPUFence(d, o.fence)
 	o.fence = nil
 	n := int(o.fence_w * o.fence_h * 4)

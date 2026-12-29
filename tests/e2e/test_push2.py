@@ -1558,6 +1558,23 @@ def test_the_master_encoder_moves_mains_fader_finely_and_stops_at_its_ends(pads)
     assert main() == -60
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="counts memory maps in /proc")
+def test_drawing_the_display_keeps_no_frames(pads):
+    """Every frame drawn for the display is let go when it is done (on Vulkan
+    each kept its command buffer's memory: 100 maps a frame, until the
+    driver could map no more and died)."""
+    plug(pads)
+    pads.wait(60)
+
+    def maps():
+        with open(f"/proc/{pads.proc.pid}/maps") as f:
+            return sum(1 for _ in f)
+
+    before = maps()
+    pads.wait(240)
+    assert maps() - before < 2000, (before, maps())
+
+
 def cc_light(pads, cc):
     """Button `cc`'s light as last sent (its palette index; 0: off)."""
     said = pads.cmd("midiport sent push").upper().split()
