@@ -77,15 +77,18 @@ A time signature, e.g. {6, 8} for 6/8.
 Meter_Point :: struct {
 	bar: i64,
 	meter: Meter,
+	cut: Beats,
 }
 ```
 
-Meter changes happen on bar boundaries.
+A meter change. It always starts a bar; the bar before it may be cut short
+(`tempo_map_set_meter_at`).
 
 | Field | Description |
 |-------|-------------|
 | `bar` | 0-based bar index where this meter begins |
 | `meter` |  |
+| `cut` | how much shorter than its meter the bar before is (0: whole) |
 
 ### Bar_Beat_Tick
 
@@ -245,7 +248,18 @@ tempo_map_set_meter :: proc(m: ^Tempo_Map, bar: i64, meter: Meter) -> runtime.Al
 ```
 
 Control thread. Inserts or replaces the meter change at 0-based `bar`.
-May grow the map's arrays.
+Later changes keep their bars. May grow the map's arrays.
+
+### tempo_map_set_meter_at
+
+```odin
+tempo_map_set_meter_at :: proc(m: ^Tempo_Map, at: Beats, meter: Meter) -> runtime.Allocator_Error
+```
+
+Control thread. Inserts or replaces the meter change at beat `at`, which
+starts a bar there: in the middle of one, that bar is cut short. Later
+changes keep their beats (their bars are counted again). May grow the
+map's arrays.
 
 ### tempo_map_rebuild
 

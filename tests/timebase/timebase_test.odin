@@ -90,6 +90,32 @@ bbt_with_meter_change :: proc(t: ^testing.T) {
 }
 
 @(test)
+a_meter_change_cuts_a_bar_short :: proc(t: ^testing.T) {
+	m: tb.Tempo_Map
+	tb.tempo_map_init(&m, 120, {4, 4})
+	defer tb.tempo_map_destroy(&m)
+	// Bars at 0, 4, 6 (3/4), 9, 10 (7/8), 13.5: set out of order.
+	tb.tempo_map_set_meter_at(&m, 10, {7, 8})
+	tb.tempo_map_set_meter_at(&m, 6, {3, 4})
+	for b, i in ([]f64{0, 4, 6, 9, 10, 13.5}) {
+		testing.expect_value(t, tb.beats_to_bbt(&m, tb.Beats(b)), tb.Bar_Beat_Tick{i64(i), 0, 0})
+		testing.expect_value(t, tb.bbt_to_beats(&m, {i64(i), 0, 0}), tb.Beats(b))
+	}
+	testing.expect_value(t, tb.beats_to_bbt(&m, 5.5), tb.Bar_Beat_Tick{1, 1, 480})
+	testing.expect_value(t, tb.beats_to_bbt(&m, 6 - 1e-7), tb.Bar_Beat_Tick{2, 0, 0}) // rounds into the next bar
+	for b in ([]f64{0, 1.25, 5.75, 6, 8.5, 9.5, 10, 12.5, 20.125}) {
+		kit.expect_near(t, f64(tb.bbt_to_beats(&m, tb.beats_to_bbt(&m, tb.Beats(b)))), b, 1e-9, "bbt round trip")
+	}
+	// On a bar line it is the same as by bar; replaced, the later ones stay.
+	tb.tempo_map_set_meter_at(&m, 6, {4, 4})
+	testing.expect_value(t, len(m.meters), 3)
+	testing.expect_value(t, m.meter_beats[2], tb.Beats(10))
+	testing.expect_value(t, m.meters[2], tb.Meter_Point{bar = 3, meter = {7, 8}})
+	tb.tempo_map_set_meter_at(&m, 0, {2, 4})
+	testing.expect_value(t, m.meters[1], tb.Meter_Point{bar = 3, meter = {4, 4}})
+}
+
+@(test)
 loops_are_measured_in_beats :: proc(t: ^testing.T) {
 	testing.expect_value(t, tb.loop_beats(2, 120), 4)   // one bar
 	testing.expect_value(t, tb.loop_beats(2.2, 120), 4) // close enough

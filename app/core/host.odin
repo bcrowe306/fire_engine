@@ -11,6 +11,7 @@ import fc "fire:core"
 import "fire:graph"
 import "fire:midi"
 import "fire:record"
+import "fire:rt"
 import "fire:session"
 import "fire:stream"
 import "fire:stretch"
@@ -545,6 +546,10 @@ host_devices :: proc(h: ^Host, allocator := context.allocator) -> ([]backend.Dev
 // (which must be closed): for exporting. `out` holds one slice per output
 // channel, each at least `frames` long.
 host_render :: proc(h: ^Host, out: [][]f32, frames: int, inputs: [][]f32 = nil) {
+	// As on a device's thread and the graph's workers: denormals are zero, so
+	// the result doesn't depend on which thread runs which node.
+	fp := rt.enable_flush_to_zero()
+	defer rt.restore_fp_state(fp)
 	for done := 0; done < frames; {
 		n := min(h.settings.max_block, frames - done)
 		views := make([][]f32, len(out), context.temp_allocator)

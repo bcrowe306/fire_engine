@@ -12,7 +12,7 @@ CLOCK_TAG :: core.Tag{'C', 'L', 'C', 'K'}
 MIDI_CLOCK_TYPE_ID :: "fire.midi_clock"
 
 @(private)
-CLOCK_VERSION :: 1
+CLOCK_VERSION :: 2 // 2: the bars meter changes cut short, after the timelines
 
 // Control thread. Writes the clock as a CLOCK_TAG chunk: the live tempo and
 // meter, the leader and tempo override, and every timeline with its tempo
@@ -43,6 +43,9 @@ save :: proc(c: ^Clock, w: ^core.State_Writer) -> core.Error {
 		core.write_f64(w, f64(l.loop_end))
 		write_map(w, l.tmap)
 	}
+	for used, i in c.in_use do if used && c.lines_set[i].tmap != nil {
+		for p in c.lines_set[i].tmap.meters do core.write_f64(w, f64(p.cut))
+	}
 	core.end_chunk(w)
 	return w.err
 }
@@ -68,20 +71,40 @@ load :: proc(c: ^Clock, chunk: core.Chunk, allocator := context.allocator) -> (r
 		for m in out do remove_timeline(c, m.now)
 		delete(out)
 	}
-	for _ in 0 ..< count {
-		saved := read_timeline(&r)
-		rate := core.read_f64(&r)
-		position := tb.Beats(core.read_f64(&r))
-		looping := core.read_bool(&r)
-		loop_start, loop_end := tb.Beats(core.read_f64(&r)), tb.Beats(core.read_f64(&r))
-		m, has_map := read_map(&r)
-		defer if has_map do tb.tempo_map_destroy(&m)
+	Saved :: struct {
+		id:                             core.Timeline_Id,
+		rate:                           f64,
+		position, loop_start, loop_end: tb.Beats,
+		looping, has_map:               bool,
+		tmap:                           tb.Tempo_Map,
+	}
+	lines := make([]Saved, count, context.temp_allocator)
+	defer for &l in lines do if l.has_map do tb.tempo_map_destroy(&l.tmap)
+	for &l in lines {
+		l.id = read_timeline(&r)
+		l.rate = core.read_f64(&r)
+		l.position = tb.Beats(core.read_f64(&r))
+		l.looping = core.read_bool(&r)
+		l.loop_start, l.loop_end = tb.Beats(core.read_f64(&r)), tb.Beats(core.read_f64(&r))
+		l.tmap, l.has_map = read_map(&r)
 		if r.err != .None do return nil, .Invalid_Data
-		id := add_timeline(c, &m if has_map else nil) or_return
-		append(&out, core.Timeline_Remap{saved, id})
-		if rate > 0 && rate != 1 do set_rate(c, id, rate) or_return
-		if position != 0 do locate(c, id, position) or_return
-		if looping do set_loop(c, id, loop_start, loop_end) or_return
+	}
+	if chunk.version >= 2 {
+		for &l in lines do if l.has_map {
+			for &p, i in l.tmap.meters {
+				p.cut = tb.Beats(core.read_f64(&r))
+				longest := tb.beats_per_bar(l.tmap.meters[i - 1].meter) if i > 0 else 0
+				if !(p.cut >= 0 && f64(p.cut) <= longest) do return nil, .Invalid_Data
+			}
+			tb.tempo_map_rebuild(&l.tmap)
+		}
+	}
+	for &l in lines {
+		id := add_timeline(c, &l.tmap if l.has_map else nil) or_return
+		append(&out, core.Timeline_Remap{l.id, id})
+		if l.rate > 0 && l.rate != 1 do set_rate(c, id, l.rate) or_return
+		if l.position != 0 do locate(c, id, l.position) or_return
+		if l.looping do set_loop(c, id, l.loop_start, l.loop_end) or_return
 	}
 	if r.err != .None do return nil, .Invalid_Data
 	if tempo >= MIN_BPM && tempo <= MAX_BPM do set_tempo(c, tempo) or_return
@@ -147,7 +170,7 @@ read_map :: proc(r: ^core.State_Reader) -> (m: tb.Tempo_Map, ok: bool) {
 		return {}, false
 	}
 	m.meters = make([dynamic]tb.Meter_Point, 0, meters, a)
-	for _ in 0 ..< meters do append(&m.meters, tb.Meter_Point{core.read_i64(r), {i32(core.read_u32(r)), i32(core.read_u32(r))}})
+	for _ in 0 ..< meters do append(&m.meters, tb.Meter_Point{bar = core.read_i64(r), meter = {i32(core.read_u32(r)), i32(core.read_u32(r))}})
 	if r.err != .None do return {}, false
 	for p in m.tempos do if !(p.bpm_start >= MIN_BPM && p.bpm_start <= MAX_BPM) {
 		r.err = .Invalid_Data

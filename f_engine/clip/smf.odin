@@ -81,9 +81,9 @@ midi_file_parse :: proc(data: []u8, allocator := context.allocator) -> (mf: Midi
 	slice.stable_sort_by(meters[:], proc(a, b: Timed_Value) -> bool { return a.at < b.at })
 	for tv in tempos do tb.tempo_map_set_tempo(&mf.tempo_map, tv.at, 60_000_000 / tv.value)
 	for tv in meters {
-		bbt := tb.beats_to_bbt(&mf.tempo_map, tv.at)
-		bar := bbt.bar + (1 if bbt.beat != 0 || bbt.tick != 0 else 0) // changes take effect on a bar line
-		tb.tempo_map_set_meter(&mf.tempo_map, bar, {i32(tv.value), tv.denominator})
+		meter := tb.Meter{i32(tv.value), tv.denominator}
+		if now, _, _ := tb.meter_at_beat(&mf.tempo_map, tv.at); now == meter do continue // (said again: not a new bar)
+		tb.tempo_map_set_meter_at(&mf.tempo_map, tv.at, meter)
 	}
 	// Every clip as long as the song, rounded up to a whole bar.
 	length := song_end

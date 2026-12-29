@@ -273,7 +273,8 @@ set_song_loop :: proc(m: ^Model, on: bool, start, end: f64, drag := false) {
 song_tempo_map :: proc(p: ^Project, pl: Plan, passes: int) -> (m: tb.Tempo_Map) {
 	pts := song_tempo_points(p)
 	_ = tb.tempo_map_init(&m, pts[0].bpm if len(pts) > 0 else 120, meter_of(p.transport.time_sig), context.temp_allocator)
-	end := song_beats(p)
+	// (To the lanes' last points: a ramp may lead past the song's end.)
+	end := max(song_beats(p), pts[len(pts) - 1].beat + 1 if len(pts) > 0 else 0)
 	lo, hi := 0.0, end
 	looping := pl.loop_end > pl.loop_start
 	if looping do lo, hi = pl.loop_start, pl.loop_end
@@ -306,22 +307,21 @@ song_tempo_map :: proc(p: ^Project, pl: Plan, passes: int) -> (m: tb.Tempo_Map) 
 		}
 		_ = tb.tempo_map_set_tempo(&m, tb.Beats(e.at), e.bpm, target)
 	}
-	// Time signatures: the lane's points (each a bar's start), each pass
-	// (its start in the signature there).
-	bar := i64(0)
-	last_at, last_len := 0.0, bar_len(p.transport.time_sig)
-	cur := p.transport.time_sig
+	// Time signatures: each pass's bars as the ruler has them (`song_bars`).
+	// A bar that isn't where the ones before it lead (the lane cut one short,
+	// or the loop did, going round) starts at a point of its own.
+	bars := song_bars(p, hi)
+	Bars :: struct { at: f64, sig: Time_Sig } // the last point
+	last := Bars{0, p.transport.time_sig}
+	place :: proc(m: ^tb.Tempo_Map, last: ^Bars, at: f64, sig: Time_Sig) {
+		n := (at - last.at) / bar_len(last.sig)
+		if sig == last.sig && abs(n - math.round(n)) < 1e-6 do return
+		_ = tb.tempo_map_set_meter_at(m, tb.Beats(at), meter_of(sig))
+		last^ = {at, sig}
+	}
 	for r in runs {
-		change :: proc(m: ^tb.Tempo_Map, at: f64, want: Time_Sig, bar: ^i64, last_at, last_len: ^f64, cur: ^Time_Sig) {
-			if want == cur^ do return
-			bar^ += i64(math.floor((at - last_at^) / last_len^ + 1e-6))
-			_ = tb.tempo_map_set_meter(m, bar^, meter_of(want))
-			last_at^, last_len^, cur^ = at, bar_len(want), want
-		}
-		change(&m, r.at, song_meter_at(p, r.from), &bar, &last_at, &last_len, &cur)
-		for mt in p.song.meters[:p.song.meter_count] do if mt.beat > r.from + 1e-9 && mt.beat < r.to - 1e-9 {
-			change(&m, r.at + mt.beat - r.from, mt.sig, &bar, &last_at, &last_len, &cur)
-		}
+		place(&m, &last, r.at, song_meter_at(p, r.from))
+		for b in bars do if b > r.from + 1e-9 && b < r.to - 1e-9 do place(&m, &last, r.at + b - r.from, song_meter_at(p, b))
 	}
 	return
 }
@@ -387,7 +387,7 @@ song_seconds_between :: proc(p: ^Project, a, b: f64) -> f64 {
 			total += (x1 - x0) * 60 / pts[i].bpm
 		} else {
 			t0, t1 := tempo_in(pts, x0), tempo_in(pts, x1)
-			slope := (pts[i + 1].bpm - pts[i].bpm) / max(hi - lo, 1e-9)
+			slope := (pts[i + 1].bpm - pts[i].bpm) / max(hi - pts[i].beat, 1e-9)
 			total += (x1 - x0) * 60 / t0 if abs(slope) < 1e-9 else 60 / slope * math.ln(t1 / t0)
 		}
 	}

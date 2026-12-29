@@ -5,7 +5,9 @@ import "core:path/filepath"
 import "core:testing"
 
 import app "app:core"
+import "fire:clip"
 import fc "fire:core"
+import tb "fire:timebase"
 import "fire:transport"
 import pm "../../apps/pads/model"
 
@@ -160,4 +162,77 @@ an_export_lasts_as_long_as_the_song_plays :: proc(t: ^testing.T) {
 fmt_path :: proc(r: ^Rig, name: string) -> string {
 	p, _ := filepath.join({r.dir, name}, context.temp_allocator)
 	return p
+}
+
+// A time signature changed ahead of another leaves a bar cut short before
+// it: 7/8 from the start, 3/4 from beat 8 (two bars of 7/8 and one of a
+// single beat).
+@(private)
+cut_bar_rig :: proc(t: ^testing.T, name: string, loop: bool) -> ^Rig {
+	r := song_rig(t, name, 20, loop)
+	m := &r.m
+	pm.meter_set(m, 8, {3, 4})
+	pm.meter_set(m, 0, {7, 8})
+	return r
+}
+
+@(test)
+the_engines_bars_are_the_rulers :: proc(t: ^testing.T) {
+	r := cut_bar_rig(t, "song_cut_bar", false)
+	defer rig_destroy(r)
+	m := &r.m
+	bars := pm.song_bars(&m.project)
+	testing.expect(t, len(bars) > 3 && bars[2] == 7 && bars[3] == 8, "the ruler's third bar is cut short")
+	mp := pm.song_tempo_map(&m.project, pm.plan_song(&m.project, 0), 1)
+	for b, i in bars {
+		got := tb.beats_to_bbt(&mp, tb.Beats(b))
+		testing.expectf(t, got == {i64(i), 0, 0}, "bar %d starts at beat %v: the engine has %v", i, b, got)
+	}
+	// Round a loop from the middle of a bar to the middle of one: every
+	// pass has the ruler's bars.
+	m.project.transport.loop = true
+	pm.set_song_loop(m, true, 9, 13) // (bars at 8, 11 and 14)
+	mp = pm.song_tempo_map(&m.project, pm.plan_song(&m.project, 0), 4)
+	for pass in 0 ..< 3 {
+		at := 13 + 4 * f64(pass)
+		for x in ([]f64{at, at + 2}) { // the loop's start, and the bar at beat 11
+			got := tb.beats_to_bbt(&mp, tb.Beats(x))
+			testing.expectf(t, got.beat == 0 && got.tick == 0, "pass %d: a bar starts at %v (%v)", pass, x, got)
+		}
+		got := tb.beats_to_bbt(&mp, tb.Beats(at + 3))
+		testing.expectf(t, got.beat == 1 && got.tick == 0, "pass %d: %v is a bar's second beat (%v)", pass, at + 3, got)
+	}
+}
+
+@(test)
+a_tempo_ramp_past_the_songs_end_plays :: proc(t: ^testing.T) {
+	r := song_rig(t, "song_ramp_past_end", 8, false)
+	defer rig_destroy(r)
+	m := &r.m
+	pm.tempo_point_add(m, {0, 120, true})
+	pm.tempo_point_add(m, {16, 240, false}) // the song ends halfway up
+	mp := pm.song_tempo_map(&m.project, pm.plan_song(&m.project, 0), 1)
+	testing.expect_value(t, tb.tempo_at(&mp, 4), pm.song_tempo_at(&m.project, 4))
+	testing.expect(t, abs(f64(tb.beats_to_seconds(&mp, 8)) - pm.song_seconds(&m.project)) < 1e-9, "as long as an export of it")
+}
+
+@(test)
+a_songs_midi_file_has_its_time_signatures :: proc(t: ^testing.T) {
+	r := cut_bar_rig(t, "song_midi_meters", false)
+	defer rig_destroy(r)
+	m := &r.m
+	pm.tempo_point_add(m, {0, 120, false})
+	pm.tempo_point_add(m, {8, 60, false})
+	pm.add_note(m, 0, {start = 0, length = 0.5, pad = 0, velocity = 0.8, probability = 1})
+	path := fmt_path(r, "song.mid")
+	testing.expect(t, pm.export_midi(m, path, -1) > 0)
+	mf, err := clip.midi_file_read(path)
+	if !testing.expect_value(t, err, clip.File_Error.None) do return
+	defer clip.midi_file_destroy(&mf)
+	for b in ([]f64{0, 6, 7.5, 8, 12}) {
+		got, _, _ := tb.meter_at_beat(&mf.tempo_map, tb.Beats(b))
+		want := pm.song_meter_at(&m.project, b)
+		testing.expectf(t, int(got.numerator) == int(want.num) && int(got.denominator) == int(want.den), "at beat %v: %v, want %v", b, got, want)
+	}
+	testing.expect(t, abs(tb.tempo_at(&mf.tempo_map, 4) - 120) < 1e-3 && abs(tb.tempo_at(&mf.tempo_map, 9) - 60) < 1e-3, "and its tempos")
 }

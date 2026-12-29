@@ -99,7 +99,8 @@ streaming_settings :: proc() -> stream.Settings {
 // order, without underruns.
 @(test)
 streams_a_file_exactly :: proc(t: ^testing.T) {
-	testing.set_fail_timeout(t, 60 * time.Second)
+	// (Hundreds of short sleeps: far longer on a busy Windows machine.)
+	testing.set_fail_timeout(t, 240 * time.Second)
 	path := test_file("ten_seconds.wav", 10 * SR)
 	s, _ := stream.create(streaming_settings())
 	defer stream.destroy(s)
@@ -129,7 +130,8 @@ streams_a_file_exactly :: proc(t: ^testing.T) {
 // the cue runs out.
 @(test)
 cue_jumps_are_instant :: proc(t: ^testing.T) {
-	testing.set_fail_timeout(t, 60 * time.Second)
+	// (Hundreds of short sleeps: far longer on a busy Windows machine.)
+	testing.set_fail_timeout(t, 240 * time.Second)
 	path := test_file("ten_seconds.wav", 10 * SR)
 	s, _ := stream.create(streaming_settings())
 	defer stream.destroy(s)

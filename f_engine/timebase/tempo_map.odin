@@ -19,10 +19,12 @@ Meter :: struct {
 	denominator: i32, // 2, 4, 8, 16 ...
 }
 
-// Meter changes happen on bar boundaries.
+// A meter change. It always starts a bar; the bar before it may be cut short
+// (`tempo_map_set_meter_at`).
 Meter_Point :: struct {
 	bar:   i64, // 0-based bar index where this meter begins
 	meter: Meter,
+	cut:   Beats, // how much shorter than its meter the bar before is (0: whole)
 }
 
 // A musical position as bar, beat and tick, all 0-based. Beats count in the
@@ -52,7 +54,7 @@ tempo_map_init :: proc(m: ^Tempo_Map, bpm: f64 = 120, meter := Meter{4, 4}, allo
 	m.seconds_at  = make([dynamic]Seconds, allocator) or_return
 	m.meter_beats = make([dynamic]Beats, allocator) or_return
 	append(&m.tempos, Tempo_Point{0, bpm, bpm}) or_return
-	append(&m.meters, Meter_Point{0, meter}) or_return
+	append(&m.meters, Meter_Point{meter = meter}) or_return
 	tempo_map_rebuild(m)
 	return nil
 }
@@ -84,20 +86,53 @@ tempo_map_set_tempo :: proc(m: ^Tempo_Map, at: Beats, bpm: f64, ramp_to: f64 = -
 }
 
 // Control thread. Inserts or replaces the meter change at 0-based `bar`.
-// May grow the map's arrays.
+// Later changes keep their bars. May grow the map's arrays.
 tempo_map_set_meter :: proc(m: ^Tempo_Map, bar: i64, meter: Meter) -> mem.Allocator_Error {
 	assert(meter.numerator > 0 && meter.denominator > 0)
-	p := Meter_Point{bar, meter}
+	p := Meter_Point{bar = bar, meter = meter}
 	i := 0
 	for i < len(m.meters) && m.meters[i].bar < bar do i += 1
 	if i < len(m.meters) && m.meters[i].bar == bar {
-		m.meters[i] = p
+		m.meters[i].meter = meter
 	} else {
 		inject_at(&m.meters, i, p) or_return
 	}
 	tempo_map_rebuild(m)
 	return nil
 }
+
+// Control thread. Inserts or replaces the meter change at beat `at`, which
+// starts a bar there: in the middle of one, that bar is cut short. Later
+// changes keep their beats (their bars are counted again). May grow the
+// map's arrays.
+tempo_map_set_meter_at :: proc(m: ^Tempo_Map, at: Beats, meter: Meter) -> mem.Allocator_Error {
+	assert(meter.numerator > 0 && meter.denominator > 0)
+	at := at
+	at = max(at, 0)
+	i := 0
+	for i < len(m.meters) && m.meter_beats[i] < at - BAR_EPS do i += 1
+	if i < len(m.meters) && m.meter_beats[i] <= at + BAR_EPS {
+		m.meters[i].meter = meter
+	} else {
+		reserve(&m.meter_beats, len(m.meters) + 1) or_return
+		inject_at(&m.meters, i, Meter_Point{meter = meter}) or_return
+		inject_at(&m.meter_beats, i, at) or_return
+	}
+	for j in max(i, 1) ..< len(m.meters) {
+		length := f64(m.meter_beats[j] - m.meter_beats[j - 1])
+		bar := beats_per_bar(m.meters[j - 1].meter)
+		bars := max(math.ceil((length - f64(BAR_EPS)) / bar), 1)
+		cut := bars * bar - length
+		m.meters[j].bar = m.meters[j - 1].bar + i64(bars)
+		m.meters[j].cut = Beats(cut) if cut > f64(BAR_EPS) else 0
+	}
+	tempo_map_rebuild(m)
+	return nil
+}
+
+// Beats closer than this are one: a bar line reached by adding up floats.
+@(private)
+BAR_EPS :: Beats(1e-6)
 
 // Control thread. Recomputes the derived tables (`seconds_at`, `meter_beats`).
 // The setters call it; call it yourself only after editing `tempos` or
@@ -117,7 +152,7 @@ tempo_map_rebuild :: proc(m: ^Tempo_Map) {
 		m.meter_beats[i] = b
 		if i + 1 < len(m.meters) {
 			bars := m.meters[i + 1].bar - m.meters[i].bar
-			b += Beats(f64(bars) * beats_per_bar(m.meters[i].meter))
+			b += Beats(f64(bars) * beats_per_bar(m.meters[i].meter)) - m.meters[i + 1].cut
 		}
 	}
 }
@@ -189,6 +224,11 @@ beats_to_bbt :: proc "contextless" (m: ^Tempo_Map, b: Beats, ppq: i64 = DEFAULT_
 	ticks_per_bar := units_per_bar * ticks_per_unit
 	bar := total_ticks / ticks_per_bar
 	rem := total_ticks % ticks_per_bar
+	// Rounded up to where the next meter starts, in a bar cut short.
+	for p, i in m.meters do if p.bar > bar0 {
+		if p.cut > 0 && total_ticks >= i64(math.round(f64(m.meter_beats[i] - beat0) / quarters_per_unit * f64(ticks_per_unit))) do return {p.bar, 0, 0}
+		break
+	}
 	return {bar0 + bar, rem / ticks_per_unit, rem % ticks_per_unit}
 }
 

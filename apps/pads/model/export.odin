@@ -9,6 +9,7 @@ import "core:time"
 import app "app:core"
 import "fire:audiofile"
 import fc "fire:core"
+import "fire:graph"
 import "fire:stream"
 import "fire:transport"
 
@@ -189,6 +190,7 @@ start_pass :: proc(m: ^Model, x: ^Export) {
 		sync(e)
 		app.host_render(e.host, settle[:], 1)
 	}
+	graph.reset(e.host.graph) // nothing of what played before (or of the last pass) in this one
 	play(e)
 	e.project.song_mode = prev
 }
@@ -236,6 +238,7 @@ export_finish :: proc(m: ^Model, x: ^Export) -> []string {
 	if x.writer != nil do audiofile.rate_writer_close(x.writer)
 	x.writer = nil
 	stop(e)
+	graph.reset(e.host.graph) // (its tails don't ring on when the device opens again)
 	e.export_solo, e.export_once = {}, false
 	e.project.slot = x.slot_was
 	e.mix_dirty = true

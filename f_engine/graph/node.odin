@@ -17,6 +17,21 @@ as_node :: proc(g: ^Graph) -> core.Node {
 	return core.node_make(&graph_node_vtable, g, g.allocator)
 }
 
+// [rt] Silences the graph at once: every node in the current plan is reset
+// (voices, delays, reverb tails), and the sound held for latency
+// compensation dropped. Parameters keep their values. Call it from the
+// audio thread between blocks, or from the control thread while nothing
+// processes the graph (before an offline render, so it starts from silence).
+reset :: proc(g: ^Graph) {
+	p := g.current
+	if p == nil do return
+	for pn in p.nodes do if pn.slot.kind == .Node do core.node_reset(&pn.slot.node)
+	for d in p.delays {
+		for &v in d.ring do v = 0
+		d.events_len = 0
+	}
+}
+
 @(private)
 graph_node_vtable := core.Node_VTable {
 	prepare = proc(self: rawptr, cfg: core.Prepare_Config, allocator: mem.Allocator) -> core.Error {
@@ -31,12 +46,7 @@ graph_node_vtable := core.Node_VTable {
 	process = proc(self: rawptr, ctx: ^core.Process_Context) {
 		process((^Graph)(self), ctx)
 	},
-	// [rt] Resets every node in the current plan.
-	reset = proc(self: rawptr) {
-		g := (^Graph)(self)
-		if g.current == nil do return
-		for pn in g.current.nodes do if pn.slot.kind == .Node do core.node_reset(&pn.slot.node)
-	},
+	reset = proc(self: rawptr) { reset((^Graph)(self)) },
 	release = proc(self: rawptr, allocator: mem.Allocator) {},
 	params  = proc(self: rawptr) -> []core.Param_Info { return nil },
 	destroy = proc(self: rawptr, allocator: mem.Allocator) { destroy((^Graph)(self)) },

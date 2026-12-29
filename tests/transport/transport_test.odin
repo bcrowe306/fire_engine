@@ -626,3 +626,55 @@ sync_starts_and_stops_its_timeline :: proc(t: ^testing.T) {
 		run(c, &r, block, block)
 	}
 }
+
+@(test)
+bars_cut_short_are_played_and_saved :: proc(t: ^testing.T) {
+	c := new_clock(100)
+	defer transport.destroy(c)
+	r: Rec
+	defer delete(r.calls)
+	m: tb.Tempo_Map
+	tb.tempo_map_init(&m, 120)
+	defer tb.tempo_map_destroy(&m)
+	tb.tempo_map_set_meter_at(&m, 6, {3, 4}) // bars at 0, 4, 6, 9
+	song, _ := transport.add_timeline(c, &m)
+	transport.set_leader(c, song)
+	transport.play(c, song)
+	run(c, &r, 24_000 * 10, 512)
+	for call in r.calls {
+		pos := call.tl[song.index].position
+		starts := [4]tb.Beats{0, 4, 6, 9}
+		bar := 3
+		for bar > 0 && pos < starts[bar] - 1e-9 do bar -= 1
+		testing.expect_value(t, call.t.bar, i64(bar))
+		kit.expect_near(t, f64(pos - (call.t.grid - call.t.bar_start)), f64(starts[bar]), 1e-6, "where the bar starts")
+	}
+
+	w: core.State_Writer
+	core.state_writer_init(&w)
+	defer core.state_writer_destroy(&w)
+	testing.expect_value(t, transport.save(c, &w), core.Error.None)
+	data, _ := core.state_writer_bytes(&w)
+	rd := core.state_reader(data)
+	chunk, ok := core.read_chunk(&rd)
+	if !testing.expect(t, ok) do return
+	loaded :: proc(t: ^testing.T, chunk: core.Chunk) -> (cut: tb.Beats) {
+		c := new_clock(100)
+		defer transport.destroy(c)
+		lines, err := transport.load(c, chunk)
+		defer delete(lines)
+		if !testing.expect_value(t, err, core.Error.None) || !testing.expect_value(t, len(lines), 1) do return -1
+		ms := c.lines_set[lines[0].now.index].tmap.meters
+		if !testing.expect_value(t, len(ms), 2) do return -1
+		return ms[1].cut
+	}
+	testing.expect_value(t, loaded(t, chunk), tb.Beats(2))
+	// A file from before bars could be cut: without them at the end.
+	old := chunk
+	old.version, old.data = 1, chunk.data[:len(chunk.data) - 16]
+	testing.expect_value(t, loaded(t, old), tb.Beats(0))
+	// One that claims them and has none, or has nonsense, is refused.
+	old.version = 2
+	_, err := transport.load(c, old)
+	testing.expect_value(t, err, core.Error.Invalid_Data)
+}

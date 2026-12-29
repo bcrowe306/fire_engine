@@ -416,6 +416,18 @@ inner, _ := graph.create(settings)
 id, _ := graph.add_node(outer, graph.as_node(inner), 2, 2)
 ```
 
+### reset
+
+```odin
+reset :: proc(g: ^Graph)
+```
+
+**Realtime-safe** (callable on the audio thread). Silences the graph at once: every node in the current plan is reset
+(voices, delays, reverb tails), and the sound held for latency
+compensation dropped. Parameters keep their values. Call it from the
+audio thread between blocks, or from the control thread while nothing
+processes the graph (before an offline render, so it starts from silence).
+
 ### process
 
 ```odin

@@ -76,6 +76,7 @@ delay_vtable := core.Node_VTable {
 		delete(d.ring, a)
 	},
 	destroy = proc(self: rawptr, a: mem.Allocator) { free(self, a) },
+	reset   = proc(self: rawptr) { for r in (^Delay)(self).ring do for &v in r do v = 0 },
 	latency = proc(self: rawptr) -> int { return (^Delay)(self).frames },
 }
 
@@ -294,6 +295,29 @@ latency_compensation_aligns_paths :: proc(t: ^testing.T) {
 		} else {
 			testing.expect(t, kit.peak(out.channels[0]) > 0.1, "paths cancelled without compensation")
 		}
+	}
+}
+
+// Reset, a graph holds no sound: neither its nodes nor its compensation.
+@(test)
+reset_silences_the_graph :: proc(t: ^testing.T) {
+	for reset in ([]bool{false, true}) {
+		g := new_graph(t, 1)
+		defer graph.destroy(g)
+		d, _ := graph.add_node(g, delay(37), 1, 1)
+		expect_ok(t, graph.connect(g, graph.INPUT, 0, d, 0))
+		expect_ok(t, graph.connect(g, d, 0, graph.OUTPUT, 0))
+		expect_ok(t, graph.connect(g, graph.INPUT, 0, graph.OUTPUT, 0)) // (held back 37 frames)
+		expect_ok(t, graph.commit(g))
+		x, y: [64]f32
+		x = 1
+		ctx := core.Process_Context{inputs = {x[:]}, outputs = {y[:]}, frames = 64}
+		graph.process(g, &ctx)
+		testing.expect(t, kit.peak(y[:]) == 2)
+		if reset do graph.reset(g)
+		x = 0
+		graph.process(g, &ctx)
+		testing.expect_value(t, kit.peak(y[:]), 0 if reset else 2)
 	}
 }
 

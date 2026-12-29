@@ -80,6 +80,7 @@ write_then_read :: proc(t: ^testing.T) {
 	defer tb.tempo_map_destroy(&m)
 	tb.tempo_map_set_tempo(&m, 3.5, 140)
 	tb.tempo_map_set_meter(&m, 2, {4, 4})
+	tb.tempo_map_set_meter_at(&m, 9.5, {3, 4}) // (cuts a bar of 4/4 short)
 
 	dir := os.get_env("FIRE_ARTIFACTS_DIR", context.temp_allocator)
 	if dir == "" do dir = "."
@@ -113,6 +114,7 @@ write_then_read :: proc(t: ^testing.T) {
 	testing.expect_value(t, meter, tb.Meter{7, 8})
 	meter, _, _ = tb.meter_at_beat(&mf.tempo_map, 8)
 	testing.expect_value(t, meter, tb.Meter{4, 4})
+	for p, i in m.meters do testing.expect_value(t, mf.tempo_map.meters[i], p)
 }
 
 @(test)

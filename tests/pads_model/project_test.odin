@@ -1,5 +1,6 @@
 package test_pads_model
 
+import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:time"
@@ -164,4 +165,53 @@ exports_mixdown_stems_and_to_a_pad :: proc(t: ^testing.T) {
 	testing.expect(t, m.project.pads[2].sample != 0, "a new sample on pad 2")
 	testing.expect_value(t, app.undo_name(&m.history), "Resample to Pad")
 	testing.expectf(t, abs(pm.pad_sample(m, 2).frames - 96_000) < 10, "one bar (%d)", pm.pad_sample(m, 2).frames)
+}
+
+// The same project exports the same samples every time, whichever threads
+// ran its mixer: even a fading echo's last (denormal) ones.
+@(test)
+exports_are_the_same_every_time :: proc(t: ^testing.T) {
+	r := rig_make(t, "proj_export_same")
+	defer rig_destroy(r)
+	busy_project(r)
+	render(r, 256)
+	first: audiofile.Audio
+	for k in 0 ..< 4 {
+		path, _ := filepath.join({r.m.project.dir, fmt.tprintf("mix %d.wav", k)}, context.temp_allocator)
+		x: pm.Export
+		testing.expect_value(t, len(pm.export_all(&r.m, {source = .Sequence, encoding = .Float32, tail = 0.5}, path, &x)), 1)
+		pm.export_destroy(&x)
+		a, err := audiofile.read_file(path, context.temp_allocator)
+		if !testing.expect_value(t, err, audiofile.Error.None) do return
+		if k == 0 {
+			first = a
+			continue
+		}
+		differ := 0
+		for ch, c in a.channels do for v, i in ch do if v != first.channels[c][i] do differ += 1
+		testing.expectf(t, differ == 0, "export %d: %d samples differ from the first", k + 1, differ)
+	}
+}
+
+// An export starts from silence: no ringing on of the one before it.
+@(test)
+an_export_starts_from_silence :: proc(t: ^testing.T) {
+	r := rig_make(t, "proj_export_tail")
+	defer rig_destroy(r)
+	m := &r.m
+	pm.load_onto_pad(m, 0, tone(r, "k.wav", 440, 0.3))
+	pm.add_note(m, 0, {start = 3.5, length = 0.25, pad = 0, velocity = 1, probability = 1}) // (at the very end)
+	pm.set_insert(m, 0, 1, pm.new_effect(.Reverb))
+	render(r, 256)
+	for k in 0 ..< 2 {
+		path, _ := filepath.join({r.dir, fmt.tprintf("tail %d.wav", k)}, context.temp_allocator)
+		x: pm.Export
+		pm.export_all(m, {source = .Sequence, encoding = .Float32}, path, &x)
+		pm.export_destroy(&x)
+		a, err := audiofile.read_file(path, context.temp_allocator)
+		if !testing.expect_value(t, err, audiofile.Error.None) do return
+		before := kit.peak(a.channels[0][:48_000]) // (a second before its note)
+		testing.expectf(t, before == 0, "export %d has %v before its first note", k + 1, before)
+		testing.expect(t, kit.peak(a.channels[0]) > 0.1, "and then the note")
+	}
 }

@@ -52,7 +52,12 @@ one (and are converted), but things will change, and some will break.
   system's cache folder, not in the project, so a project holds only what
   is its own. (A project from before empties its `cache/` when closed.)
   Two samples of the same file name no longer share a warp's rendering.
-- **Fixes**: no pop at a synth note's start; envelopes without corners;
+- **Exports**: each starts from silence (the end of the one before it, or
+  of what was playing, could ring on into it), is the same every time, and
+  lasts as long as the song when its tempo ramps from the first point. A
+  song's MIDI file has its time signature changes.
+- **Fixes**: bar lines where the ruler has them when a time signature
+  change or a loop cuts a bar short; no pop at a synth note's start; envelopes without corners;
   Sync LFOs follow the sequencer; the knob menu's ImGui error; the
   slicer's playhead when warped; the Browser's arrow keys; Pads starting
   when its audio device is unplugged; and more.
