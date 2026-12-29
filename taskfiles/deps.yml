@@ -46,7 +46,8 @@ tasks:
   link:
     desc: Fetch and build Ableton Link (GPL-2.0+) for Pads (GPL-3.0+); fire:link and its tests use it too.
     status:
-      - ls {{.ROOT_DIR}}/third_party/link/lib/*abl_link* > /dev/null 2>&1
+      # (Not `ls` of a pattern: Task's own on Windows says yes to a missing file.)
+      - test -f {{.ROOT_DIR}}/third_party/link/lib/{{if eq OS "windows"}}abl_link.lib{{else}}libabl_link.a{{end}}
     cmds:
       - bash {{.ROOT_DIR}}/scripts/link.sh
 

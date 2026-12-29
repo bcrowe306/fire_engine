@@ -113,7 +113,8 @@ renderings_outside_the_project_follow_it :: proc(t: ^testing.T) {
 	old := strings.clone(m.project.cache, context.temp_allocator)
 	to, _ := filepath.join({r.dir, "Renamed.pads"}, context.temp_allocator)
 	testing.expect_value(t, pm.model_move(m, to), fc.Error.None)
-	testing.expect(t, m.project.cache != old && !os.exists(old), "its folder moved")
+	testing.expect(t, m.project.cache != old, "a folder of its new name")
+	when ODIN_OS != .Windows do testing.expect(t, !os.exists(old), "its folder moved") // (there copied, while a rendering in it plays)
 	testing.expect_value(t, files_in(pm.cache_folder(&m.project, .Warp)), 1)
 	render(r, 256)
 	testing.expect(t, !pm.warp_rendering(&m.engine, 0), "played at once")
@@ -125,6 +126,7 @@ renderings_outside_the_project_follow_it :: proc(t: ^testing.T) {
 	testing.expect_value(t, pm.model_load(m, to), fc.Error.None)
 	testing.expect(t, !os.exists(pm.project_folder(to, .Warp)), "the old ones gone")
 	testing.expect(t, os.exists(spool), "the take kept")
+	testing.expect(t, !os.exists(old), "nothing left of the old name")
 	render(r, 256)
 	testing.expect(t, !pm.warp_rendering(&m.engine, 0), "opened again: played at once")
 }

@@ -173,7 +173,10 @@ model_move :: proc(m: ^Model, dir: string) -> fc.Error {
 	project_cache_place(p, m.cache_root)
 	if cache != "" && cache != p.cache && os.is_dir(cache) {
 		os.remove_all(p.cache) // (a project's that was there before)
-		if os.rename(cache, p.cache) == nil do cache_mark(p) // (else rendered again)
+		// (Windows doesn't move a folder with a file open in it, a rendering
+		// playing: copied then, what's left behind swept when the project is
+		// closed. Neither: rendered again.)
+		if os.rename(cache, p.cache) == nil || copy_tree(cache, p.cache, false) == .None do cache_mark(p)
 	}
 	return model_save(m)
 }
