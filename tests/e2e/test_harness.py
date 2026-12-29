@@ -1,6 +1,8 @@
 """The harness itself: a crash is caught with its report; a missing item
 is an error, not a hang."""
 
+import re
+
 import pytest
 
 from pads import Pads, PadsCrash, PadsError
@@ -17,6 +19,9 @@ def test_a_crash_is_reported_with_the_last_command(kind, cause):
     # Where: the back trace names it, or Odin's own message gives the line
     # (a back trace can't always be resolved: ARM Linux's addr2line).
     assert "drive_command" in report or "shell.odin(" in report or "could not resolve" in report, report
+    # The addresses as they are, with where crash_report was loaded: a
+    # release's symbols ship apart, and its lines are found from these.
+    assert re.search(r"=== addresses \(crash_report at 0x[0-9a-f]+\):( 0x[0-9a-f]+)+", report), report
 
 
 def test_a_missing_item_is_an_error(app):

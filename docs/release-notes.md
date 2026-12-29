@@ -41,6 +41,13 @@ one (and are converted), but things will change, and some will break.
   and loudness meter, a pad's strip one node; the heavy benchmark project
   went from 43% to 27.5% of an audio block on a two-core ARM machine.
   Settings > Appearance > Frame rate caps the UI's frames (60 or 30).
+- **One file, if you like**: besides the installers, Pads ships as a
+  single program file for Linux (`pads-<version>-linux-<arch>`: make it
+  executable and run it) and Windows (`Pads-<version>-windows-x86_64.exe`),
+  needing nothing else installed. The licences are built in (Help > About
+  Pads > Show licences, or `pads --licenses`). Debug symbols are a separate
+  download (`-symbols.zip`, `.debug`), so the packages are about half the
+  size.
 - **Fixes**: no pop at a synth note's start; envelopes without corners;
   Sync LFOs follow the sequencer; the knob menu's ImGui error; the
   slicer's playhead when warped; the Browser's arrow keys; Pads starting
@@ -78,9 +85,9 @@ one (and are converted), but things will change, and some will break.
   "Run anyway").
 - No MIDI learn from a controller to a knob yet (pads learn their notes).
 - macOS: Apple silicon only in this build.
-- Linux: the AppImage and .deb need glibc 2.34 and GCC 12's libstdc++
-  or newer: Ubuntu 22.04, Debian 12, Raspberry Pi OS Bookworm (64-bit) and
-  anything since (x86-64 and ARM64).
+- Linux: Pads needs glibc 2.34 or newer (its C++ library is built in):
+  Ubuntu 22.04, Debian 12, Raspberry Pi OS Bookworm (64-bit) and anything
+  since (x86-64 and ARM64).
 - A plug-in that crashes takes Pads down with it (its scan blocks it the
   next time).
 

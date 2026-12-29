@@ -1,6 +1,6 @@
 # The system Pads' Linux packages are built on (scripts/release/linux.sh):
-# Ubuntu 22.04, so they need glibc 2.35 and GCC 12's libstdc++ at most and
-# run on it, Debian 12, Raspberry Pi OS Bookworm and anything newer. Built
+# Ubuntu 22.04, so they need glibc 2.35 at most (libstdc++ is built in)
+# and run on it, Debian 12, Raspberry Pi OS Bookworm and anything newer. Built
 # for the machine's own architecture (x86-64 or ARM64).
 FROM ubuntu:22.04
 

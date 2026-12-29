@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Pads.app and Pads-<version>-macos-<arch>.dmg in .build/release
-# (dmgbuild, from .deps/venv). Unsigned for now: the first open is
+# (dmgbuild, from .deps/venv), and Pads-<version>-macos-<arch>-symbols.zip
+# (its dSYM, kept out of the app). Unsigned for now: the first open is
 # right-click > Open (signing and notarization are on the roadmap).
 #
 #   ./scripts/release/macos.sh
@@ -10,6 +11,14 @@ APP="$OUT/macos/Pads.app"
 rm -rf "$OUT/macos"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 build_pads "$APP/Contents/MacOS/Pads"
+# The debug symbols (16 MB) out of the app, into their own download: crash
+# reports name functions without them, and lines with them
+# (docs/guides/building.md, "Crash reports").
+mv "$APP/Contents/MacOS/Pads.dSYM" "$OUT/macos/Pads.dSYM"
+SYMS="$OUT/Pads-$VERSION-macos-$ARCH-symbols.zip"
+rm -f "$SYMS"
+ditto -c -k --keepParent "$OUT/macos/Pads.dSYM" "$SYMS"
+echo "made $SYMS"
 cp "$ROOT/apps/pads/assets/icon.icns" "$APP/Contents/Resources/Pads.icns"
 collect_licenses "$APP/Contents/Resources/LICENSES"
 SHORT="${VERSION%%-*}" # (CFBundleShortVersionString: numbers only)

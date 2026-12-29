@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Builds Pads-<version>-linux-<arch>.AppImage (appimagetool, from
-# $APPIMAGETOOL or ~/tools) and pads_<version>_<arch>.deb (dpkg-deb) in
-# .build/release, for the Linux machine's architecture (x86-64 or ARM64).
+# $APPIMAGETOOL or ~/tools), pads_<version>_<arch>.deb (dpkg-deb),
+# pads-<version>-linux-<arch> (Pads alone: one file that runs as it is)
+# and pads-<version>-linux-<arch>.debug (its debug symbols, kept out of the
+# others) in .build/release, for the Linux machine's architecture (x86-64
+# or ARM64). libstdc++ is built in: what Pads needs of the system is glibc,
+# and what SDL3 loads while running (X11 or Wayland, Vulkan, ALSA).
 #
 # Built in a Ubuntu 22.04 container (scripts/release/linux/Dockerfile;
 # Docker), the oldest system the packages run on: what a binary links
@@ -18,9 +22,8 @@ DEBARCH=amd64
 APPARCH=x86_64
 if [ "$ARCH" = arm64 ]; then DEBARCH=arm64; APPARCH=aarch64; fi
 TOOL="${APPIMAGETOOL:-$HOME/tools/appimagetool-$APPARCH.AppImage}"
-# The newest glibc and libstdc++ (GCC 12's) the baseline's packages may need.
+# The newest glibc the baseline's packages may need.
 BASELINE_GLIBC=2.35
-BASELINE_GLIBCXX=3.4.30
 
 if [ -z "${FIRE_IN_BASELINE:-}" ] && [ "${FIRE_RELEASE_NATIVE:-0}" != 1 ]; then
 	command -v docker > /dev/null || { echo "linux.sh: needs Docker (or FIRE_RELEASE_NATIVE=1)" >&2; exit 1; }
@@ -33,32 +36,48 @@ if [ -z "${FIRE_IN_BASELINE:-}" ] && [ "${FIRE_RELEASE_NATIVE:-0}" != 1 ]; then
 	docker run --rm -v "$ROOT:/src:ro" -v "fire-pads-linux-$ARCH:/work" -v "$TOOL:/tools/appimagetool:ro" -v "$OUT:/out" \
 		-e FIRE_IN_BASELINE=1 -e APPIMAGETOOL=/tools/appimagetool -e PADS_COMMIT="$COMMIT" "$IMAGE" bash -euc '
 		rsync -a --delete --exclude=/.git --exclude=/.build --exclude=/.deps --exclude=/.test_artifacts --exclude=/secrets.env \
-			--exclude=/vendor/sdl3/lib --exclude="/vendor/imgui/libimgui_*" --exclude=/vendor/libusb/lib --exclude=/third_party \
+			--exclude=/vendor/sdl3/lib --exclude="/vendor/imgui/libimgui_*" --exclude=/vendor/libusb/lib --exclude=/vendor/libusb/COPYING.libusb --exclude=/third_party \
 			/src/ /work/
 		cd /work
 		task deps
 		bash scripts/release/linux.sh
-		cp .build/release/Pads-*-linux-*.AppImage .build/release/pads_*.deb /out/'
+		cp .build/release/Pads-*-linux-*.AppImage .build/release/pads_*.deb .build/release/pads-*-linux-* /out/'
 	exit 0
 fi
 
 L="$OUT/linux"
 rm -rf "$L"
 mkdir -p "$L"
-build_pads "$L/pads"
+# libstdc++ built in (ImGui and Link are C++): a folder with only its
+# static library, searched first, so the link's -lstdc++ finds that.
+SX="$L/static-cxx"
+mkdir -p "$SX"
+ln -s "$(c++ -print-file-name=libstdc++.a)" "$SX/libstdc++.a"
+EXTRA_BUILD="-extra-linker-flags:-L$SX" build_pads "$L/pads"
 "$L/pads" --version
-# The oldest glibc and libstdc++ it runs with: what it links against.
+# The oldest glibc it runs with: what it links against. No libstdc++.
 newest() { objdump -T "$1" | grep -o "$2_[0-9.]*" | sed "s/$2_//" | sort -uV | tail -1; }
 NEED_GLIBC="$(newest "$L/pads" GLIBC)"
-NEED_GLIBCXX="$(newest "$L/pads" GLIBCXX)"
-echo "needs glibc $NEED_GLIBC, libstdc++ $NEED_GLIBCXX"
+echo "needs glibc $NEED_GLIBC; libraries: $(objdump -p "$L/pads" | awk '/NEEDED/ {printf "%s ", $2}')"
+if objdump -p "$L/pads" | grep -q "NEEDED.*libstdc++"; then
+	echo "linux.sh: libstdc++ isn't built in" >&2
+	exit 1
+fi
 if [ -n "${FIRE_IN_BASELINE:-}" ]; then
 	newer() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" != "$2" ]; }
-	if newer "$NEED_GLIBC" "$BASELINE_GLIBC" || newer "$NEED_GLIBCXX" "$BASELINE_GLIBCXX"; then
-		echo "linux.sh: needs more than the baseline (glibc $BASELINE_GLIBC, libstdc++ $BASELINE_GLIBCXX)" >&2
+	if newer "$NEED_GLIBC" "$BASELINE_GLIBC"; then
+		echo "linux.sh: needs more than the baseline (glibc $BASELINE_GLIBC)" >&2
 		exit 1
 	fi
 fi
+# The debug symbols into their own file (compressed), linked by name: a
+# crash report names functions without it, and lines with it beside pads
+# (docs/guides/building.md, "Crash reports").
+objcopy --only-keep-debug --compress-debug-sections=zlib "$L/pads" "$L/pads.debug"
+objcopy --strip-debug --add-gnu-debuglink="$L/pads.debug" "$L/pads"
+cp "$L/pads" "$OUT/pads-$VERSION-linux-$ARCH"
+cp "$L/pads.debug" "$OUT/pads-$VERSION-linux-$ARCH.debug"
+echo "made $OUT/pads-$VERSION-linux-$ARCH and its .debug"
 DESKTOP="[Desktop Entry]
 Type=Application
 Name=Pads
@@ -109,7 +128,7 @@ Section: sound
 Priority: optional
 Architecture: $DEBARCH
 Installed-Size: $SIZE
-Depends: libc6 (>= $NEED_GLIBC), libstdc++6 (>= 12), libasound2t64 | libasound2
+Depends: libc6 (>= $NEED_GLIBC), libasound2t64 | libasound2
 Recommends: libjack-jackd2-0 | libjack0
 Maintainer: Fire Engine developers <https://github.com/bcrowe306/fire_engine/issues>
 Homepage: https://github.com/bcrowe306/fire_engine

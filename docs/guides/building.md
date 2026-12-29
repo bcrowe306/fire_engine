@@ -142,25 +142,65 @@ Pads' packages are made by `scripts/release/`, each on its own system
 `.build/release`:
 
 ```bash
-task release:macos     # Pads.app in Pads-<version>-macos-arm64.dmg (dmgbuild, from task deps)
-task release:linux     # Pads-<version>-linux-<arch>.AppImage and pads_<version>_<arch>.deb
-task release:windows   # Pads-<version>-windows-x86_64-setup.exe (Inno Setup) and a .zip
+task release:macos     # Pads.app in Pads-<version>-macos-arm64.dmg (dmgbuild, from task deps); its dSYM in -symbols.zip
+task release:linux     # Pads-<version>-linux-<arch>.AppImage, pads_<version>_<arch>.deb, pads-<version>-linux-<arch> (bare) and its .debug
+task release:windows   # Pads-<version>-windows-x86_64-setup.exe (Inno Setup), a .zip, the bare .exe and its .pdb in -symbols.zip
 task release:icons     # the icons, from apps/pads/assets/icon_source.jpeg (macOS; committed)
 ```
 
-Each is built optimized, with debug info (crash reports name lines),
-stamped with its version (`PADS_VERSION` in `apps/pads/version.odin`),
-commit and date (`pads --version`, Help > About Pads), and carries the
-licences of Pads and what it is built from. The Linux packages are
-built in a Ubuntu 22.04 container (`scripts/release/linux/Dockerfile`;
-Docker), SDL3, ImGui, libusb and Link with them, kept in a Docker volume
-between runs: a binary needs the glibc and libstdc++ it was linked
-against, so they run on Ubuntu 22.04, Debian 12, Raspberry Pi OS Bookworm
-and later (glibc 2.34, libstdc++ 3.4.30 today; the script fails if a
-build needs more than 2.35 and 3.4.30). `FIRE_RELEASE_NATIVE=1` builds on
+Each is built optimized, stamped with its version (`PADS_VERSION` in
+`apps/pads/version.odin`), commit and date (`pads --version`, Help > About
+Pads), and carries the licences of Pads and what it is built from: in a
+LICENSES folder, and built into the binary itself
+(`apps/pads/licenses.odin`: About Pads > Show licences, `pads --licenses`),
+so Pads alone is a whole release.
+
+Pads is one file on each system: SDL3, Dear ImGui, Link, libusb and the
+fonts are linked in, and so are the C and C++ runtimes where the system
+doesn't have them (Windows: the static CRT, `MultiThreaded`, everything
+built to match; Linux: libstdc++, the script checks). What it needs of the
+system: macOS 13's frameworks; Windows 10's DLLs; on Linux glibc, and
+what SDL3 loads while running (X11 or Wayland, a Vulkan driver, ALSA,
+PulseAudio or JACK). A fully static Linux build can't be: the GPU driver
+and the window system are loaded from the system. So beside the
+installers the Linux and Windows releases have the bare program
+(`pads-<version>-linux-<arch>`, `Pads-<version>-windows-x86_64.exe`);
+macOS keeps its .app (a bare binary has no Info.plist: no Dock icon, no
+microphone).
+
+The Linux packages are built in a Ubuntu 22.04 container
+(`scripts/release/linux/Dockerfile`; Docker), SDL3, ImGui, libusb and Link
+with them, kept in a Docker volume between runs: a binary needs the glibc
+it was linked against, so they run on Ubuntu 22.04, Debian 12, Raspberry
+Pi OS Bookworm and later (glibc 2.34 today; the script fails if a build
+needs more than 2.35, or libstdc++ from the system). `FIRE_RELEASE_NATIVE=1` builds on
 the machine as it is instead. The AppImage needs
 appimagetool (`~/tools/appimagetool-<arch>.AppImage`, or
 `$APPIMAGETOOL`); the installer needs Inno Setup 6's `ISCC.exe` (or
 `$ISCC`). The packages are unsigned for now: on macOS the app has an
 ad-hoc signature (Apple silicon runs nothing unsigned), and the first
 open is right-click > Open. Release notes: `docs/release-notes.md`.
+
+### Crash reports
+
+Releases are built with debug info, and the symbols are kept out of
+what ships (the dSYM, `.pdb` and `.debug`: half the size), each in its
+own download. Without them a crash report names functions (macOS, Linux)
+but not lines; it ends with the addresses as they were and where
+`crash_report` was loaded:
+
+```text
+=== addresses (crash_report at 0x102958930): 0x183830144 0x102be7ae4
+```
+
+which `scripts/release/symbolize.py` turns into lines with that
+release's symbols:
+
+```bash
+python3 scripts/release/symbolize.py Pads.dSYM report.txt                     # macOS (atos)
+python3 scripts/release/symbolize.py pads-0.1.1-dev-linux-x86_64.debug report.txt  # Linux (llvm-symbolizer or addr2line)
+```
+
+On Windows, put `Pads.pdb` beside `Pads.exe` and reproduce it: the report
+names its lines itself. On Linux, `pads.debug` beside `pads` does the
+same.

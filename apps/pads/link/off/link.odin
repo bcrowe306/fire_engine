@@ -27,3 +27,8 @@ set_start_stop :: proc(s: ^State, on: bool) {}
 
 // How many other apps are in the session.
 peers :: proc(s: ^State) -> int { return 0 }
+
+// Link's licence texts (none: it isn't built in).
+LICENSE_TEXT :: ""
+// The GPL-2.0, as Link ships it (none, here).
+GPL2_TEXT :: ""

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Builds Pads-<version>-windows-x86_64-setup.exe (Inno Setup's ISCC: a
-# Start menu shortcut, an uninstaller) and Pads-<version>-windows-x86_64.zip
-# (the same files) in .build/release, in Git Bash on Windows. Unsigned for
+# Start menu shortcut, an uninstaller), Pads-<version>-windows-x86_64.zip
+# (the same files), Pads-<version>-windows-x86_64.exe (Pads alone: it is
+# the whole app) and Pads-<version>-windows-x86_64-symbols.zip (its .pdb)
+# in .build/release, in Git Bash on Windows. Unsigned for
 # now (signing is on the roadmap): SmartScreen asks once.
 #
 #   ./scripts/release/windows.sh
@@ -15,6 +17,18 @@ cat > "$W/pads.rc" <<RC
 1 ICON "$(cygpath -m "$ROOT/apps/pads/assets/icon.ico")"
 RC
 EXTRA_BUILD="-resource:$(cygpath -m "$W/pads.rc") -subsystem:windows" build_pads "$W/Pads/Pads.exe"
+# The debug symbols out of what ships, into their own download (crash
+# reports: docs/guides/building.md). The C runtime is built in (Odin links
+# it statically, and SDL3, ImGui, libusb and Link are built to match), so
+# Pads.exe is the whole app: it ships bare too.
+mkdir -p "$W/symbols"
+mv "$W/Pads/Pads.pdb" "$W/symbols/"
+SYMS="$OUT/Pads-$VERSION-windows-x86_64-symbols.zip"
+rm -f "$SYMS"
+powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$W/symbols/Pads.pdb")' -DestinationPath '$(cygpath -w "$SYMS")'"
+echo "made $SYMS"
+cp "$W/Pads/Pads.exe" "$OUT/Pads-$VERSION-windows-x86_64.exe"
+echo "made $OUT/Pads-$VERSION-windows-x86_64.exe"
 collect_licenses "$W/Pads/LICENSES"
 [ -e "$NOTES" ] && cp "$NOTES" "$W/Pads/Release notes.md"
 cat > "$W/pads.iss" <<ISS

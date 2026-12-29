@@ -42,7 +42,8 @@ crash_report :: proc "contextless" (cause: string) {
 	runtime.print_string("\n=== last command: ")
 	runtime.print_string(string(crash_last[:crash_last_len]) if crash_last_len > 0 else "(none)")
 	runtime.print_string("\n=== back trace:\n")
-	lines, err := trace.resolve(trace.capture(skip = 2), context.temp_allocator, context.temp_allocator)
+	bt := trace.capture(skip = 2)
+	lines, err := trace.resolve(bt, context.temp_allocator, context.temp_allocator)
 	if err != nil {
 		runtime.print_string("\t(could not resolve: ")
 		runtime.print_string(trace.resolve_err_string(err))
@@ -50,7 +51,33 @@ crash_report :: proc "contextless" (cause: string) {
 	} else {
 		trace.print(lines)
 	}
-	runtime.print_string("=== end of crash report\n")
+	// The addresses as they are, and where this procedure was loaded: a
+	// release ships its debug symbols apart, so its lines are found from
+	// these afterwards (docs/guides/building.md, "Crash reports").
+	runtime.print_string("=== addresses (crash_report at ")
+	crash_print_hex(uintptr(rawptr(crash_report)))
+	runtime.print_string("):")
+	for pc in bt.trace[:bt.len] {
+		runtime.print_string(" ")
+		crash_print_hex(uintptr(pc))
+	}
+	runtime.print_string("\n=== end of crash report\n")
+}
+
+// Prints `v` in hex ("0x1f3a"), without allocating.
+@(private)
+crash_print_hex :: proc "contextless" (v: uintptr) {
+	digits := "0123456789abcdef"
+	buf: [2 + 2 * size_of(uintptr)]u8
+	i := len(buf)
+	for x := v; ; x >>= 4 {
+		i -= 1
+		buf[i] = digits[x & 0xf]
+		if x < 16 do break
+	}
+	i -= 2
+	buf[i], buf[i + 1] = '0', 'x'
+	runtime.print_string(string(buf[i:]))
 }
 
 // An assertion failure procedure that reports (as a crash), then stops.

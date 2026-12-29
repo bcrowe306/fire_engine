@@ -13,7 +13,7 @@
 # Needs git, CMake 3.16+ and a C compiler. Linux: no libudev (netlink).
 set -euo pipefail
 
-LIBUSB_TAG="v1.0.29"
+LIBUSB_TAG="v1.0.29" # (also in apps/pads/licenses.odin, the note Pads shows with its licence)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/.deps/src/libusb"
 BUILD="$ROOT/.deps/build/libusb"

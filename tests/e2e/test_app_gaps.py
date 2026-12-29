@@ -97,6 +97,24 @@ def test_about_box_shows_the_version(app):
     app.wait(3)
     app.expect_item("copy version")
     assert app.state()["version"].startswith("0.1.1-dev"), app.state()["version"]
+    app.expect_no_item("about license")
+    app.click("about licenses")  # the licences, built in (a bare binary carries them)
+    app.wait(3)
+    app.expect_item("about license")
     app.click("about close")
     app.wait(3)
     app.expect_no_item("copy version")
+
+
+def test_licenses_are_built_in():
+    """--licenses prints the licences built into Pads (a bare binary,
+    with no LICENSES folder beside it, carries them): Pads' GPL first."""
+    import subprocess
+
+    from pads import EXE
+
+    out = subprocess.run([EXE, "--licenses"], capture_output=True, text=True, timeout=30).stdout
+    assert out.startswith("=== Pads (GPL-3.0-or-later)"), out[:200]
+    for name in ["Fire Engine (MIT)", "SDL3 (zlib)", "Dear ImGui (MIT)", "CLAP (MIT)", "Open Sans (OFL)", "Lucide (ISC)"]:
+        assert f"=== {name}" in out, name
+    assert "GNU GENERAL PUBLIC LICENSE" in out and "Version 3" in out

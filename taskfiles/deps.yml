@@ -39,6 +39,7 @@ tasks:
     desc: Fetch libusb (LGPL-2.1+) at its pinned tag and build it static, for control surfaces' USB devices (a display's, Push 2's).
     status:
       - ls {{.ROOT_DIR}}/vendor/libusb/lib/*/libusb.* > /dev/null 2>&1
+      - test -f {{.ROOT_DIR}}/vendor/libusb/COPYING.libusb # (its licence: built into Pads)
     cmds:
       - bash {{.ROOT_DIR}}/scripts/libusb.sh
 

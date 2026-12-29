@@ -50,3 +50,8 @@ set_start_stop :: proc(s: ^State, on: bool) {
 peers :: proc(s: ^State) -> int {
 	return link.peers(s.l) if s.on else 0
 }
+
+// Link's licence texts, built in: its notice and the GPL-2.0 it is under.
+LICENSE_TEXT :: #load("../../../../third_party/link/src/LICENSE.md", string)
+// The GPL-2.0, as Link ships it.
+GPL2_TEXT :: #load("../../../../third_party/link/src/GNU-GPL-v2.0.md", string)

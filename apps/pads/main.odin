@@ -190,6 +190,9 @@ main :: proc() {
 		case "--version":
 			fmt.println("Pads", version_text())
 			os.exit(0)
+		case "--licenses": // the licences built in (as the About box shows them)
+			for l in licenses() do fmt.printf("=== %s\n\n%s\n\n", l.name, l.text)
+			os.exit(0)
 		case:
 			fmt.eprintln("pads: unknown option", os.args[i])
 			os.exit(2)
