@@ -101,6 +101,11 @@ OFFLINE_TIMEOUT :: 10 * time.Second
 @(private)
 OFFLINE_POLL :: 100 * time.Microsecond
 
+// After this long it looks once a millisecond: the disk is slow, and on
+// Windows, where the shorter sleep is none, looking takes a whole core.
+@(private)
+OFFLINE_SPIN :: 5 * time.Millisecond
+
 // Any thread. Offline (true), `stream_read` waits for data the disk hasn't
 // delivered yet instead of playing silence: for bounces and other renders
 // that don't run on a device's audio thread, which are faster than real time

@@ -18,7 +18,7 @@ stream_read :: proc "contextless" (st: ^Stream, out: [][]f32, frames: int) -> (f
 	src := st.source
 	channels := min(len(out), src.info.channels)
 	done := 0
-	waited: time.Duration
+	waiting: time.Tick // since when this read has waited for the disk (zero: it isn't)
 	for done < frames {
 		left := frames - done
 		if st.position >= src.info.frames {
@@ -35,10 +35,15 @@ stream_read :: proc "contextless" (st: ^Stream, out: [][]f32, frames: int) -> (f
 		} else {
 			n = read_streamed(st, out[:channels], done, left)
 		}
-		if n == 0 && waited < OFFLINE_TIMEOUT && intrinsics.atomic_load(&st.streamer.offline) && will_arrive(st) {
-			time.sleep(OFFLINE_POLL)
-			waited += OFFLINE_POLL
-			continue
+		if n == 0 && intrinsics.atomic_load(&st.streamer.offline) && will_arrive(st) {
+			// By the clock, not by the sleeps asked for: Windows rounds one
+			// this short down to none.
+			if waiting == {} do waiting = time.tick_now()
+			waited := time.tick_since(waiting)
+			if waited < OFFLINE_TIMEOUT {
+				time.sleep(OFFLINE_POLL if waited < OFFLINE_SPIN else time.Millisecond)
+				continue
+			}
 		}
 		if n == 0 { // nothing available: silence for the rest of this call
 			silence(out[:channels], done, left)
@@ -48,6 +53,7 @@ stream_read :: proc "contextless" (st: ^Stream, out: [][]f32, frames: int) -> (f
 			done += left
 			continue
 		}
+		waiting = {}
 		from_file += n
 		st.position += i64(n)
 		done += n

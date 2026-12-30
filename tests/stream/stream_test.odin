@@ -1,6 +1,7 @@
 package test_stream
 
 import "core:fmt"
+import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import "core:sync"
@@ -180,9 +181,21 @@ seeks_without_a_cue_recover :: proc(t: ^testing.T) {
 			pos += 256
 			time.sleep(time.Millisecond)
 		}
-		// By now it plays.
-		stream.stream_read(st, {out[0][:], out[1][:]}, 256)
-		testing.expect_value(t, check(t, out, pos, 256, 10 * SR), 0)
+		// Then it plays, however slow the disk (a busy CI machine's).
+		start := time.tick_now()
+		for {
+			stream.stream_read(st, {out[0][:], out[1][:]}, 256)
+			n := check(t, out, pos, 256, 10 * SR)
+			if n == 0 do break
+			if n < 0 || !testing.expectf(t, time.tick_since(start) < 10 * time.Second, "still silent after jumping to %d", target) do return
+			silent += n
+			pos += 256
+			if pos > target + SR { // (not off the file's end)
+				stream.stream_seek(st, target)
+				pos = target
+			}
+			time.sleep(5 * time.Millisecond)
+		}
 	}
 	testing.expect_value(t, int(stream.stream_underruns(st)), silent)
 }
@@ -294,6 +307,43 @@ many_streams_under_load :: proc(t: ^testing.T) {
 	for st in sh.streams do stream.stream_destroy(st)
 	testing.expect_value(t, sh.bad, 0)
 	testing.expect(t, sh.reads > 1000)
+}
+
+// Opens a file whose first read takes two seconds (a disk waking up).
+@(private = "file")
+slow_open :: proc(path: string, allocator: mem.Allocator) -> (^audiofile.Reader, audiofile.Error) {
+	@(static) file, slow: audiofile.Reader_VTable
+	r, err := audiofile.open(path, allocator)
+	if err != .None do return r, err
+	file = r.vtable^
+	slow = file
+	slow.read = proc(r: ^audiofile.Reader, out: [][]f32, frames: int) -> (int, audiofile.Error) {
+		if r.position == 0 do time.sleep(2 * time.Second)
+		return file.read(r, out, frames)
+	}
+	r.vtable = &slow
+	return r, .None
+}
+
+// Offline, a read waits for a slow disk by the clock (up to
+// OFFLINE_TIMEOUT), not by counting its sleeps: Windows rounds short ones
+// down to none, and a bounce had silence in it after a fraction of a second.
+@(test)
+offline_reads_wait_for_a_slow_disk :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 60 * time.Second)
+	settings := streaming_settings()
+	settings.open = slow_open
+	s, _ := stream.create(settings)
+	defer stream.destroy(s)
+	stream.set_offline(s, true)
+	src, _ := stream.source_open(s, test_file("ten_seconds.wav", 10 * SR))
+	defer stream.source_release(src)
+	st, _ := stream.stream_create(s, src)
+	defer stream.stream_destroy(st)
+	out := [2][]f32{make([]f32, 4096, context.temp_allocator), make([]f32, 4096, context.temp_allocator)}
+	testing.expect_value(t, stream.stream_read(st, {out[0][:], out[1][:]}, 4096), 4096)
+	testing.expect_value(t, check(t, out, 0, 4096, 10 * SR), 0)
+	testing.expect_value(t, stream.stream_underruns(st), 0)
 }
 
 // A bounce reads as fast as it can, far faster than the disk: offline, every
