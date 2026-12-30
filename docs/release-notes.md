@@ -56,6 +56,10 @@ one (and are converted), but things will change, and some will break.
   of what was playing, could ring on into it), is the same every time, and
   lasts as long as the song when its tempo ramps from the first point. A
   song's MIDI file has its time signature changes.
+  Nothing is left out for not being ready: an export waits for samples
+  still loading, warps and edits still rendering and long files read from
+  the disk; a song's export has all its audio clips, from its first bar
+  wherever the playhead was.
 - **Fixes**: bar lines where the ruler has them when a time signature
   change or a loop cuts a bar short; no pop at a synth note's start; envelopes without corners;
   Sync LFOs follow the sequencer; the knob menu's ImGui error; the

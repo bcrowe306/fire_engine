@@ -2,6 +2,7 @@ package pads_model
 
 import "base:intrinsics"
 import "core:fmt"
+import "core:hash"
 import "core:math"
 import "core:os"
 import "core:path/filepath"
@@ -144,6 +145,7 @@ warp_poll :: proc(e: ^Engine) {
 		if !intrinsics.atomic_load(&j.done) do continue
 		thread.join(j.th)
 		thread.destroy(j.th)
+		render_done(e, j.out_path, j.ok)
 		delete(j.src_path)
 		delete(j.out_path)
 		free(j)
@@ -151,6 +153,19 @@ warp_poll :: proc(e: ^Engine) {
 		changed = true
 	}
 	if changed do for pad, i in e.project.pads do if pad.warp.on do e.dirty[i] = true
+}
+
+// A rendering's key in `Engine.render_failed`.
+@(private)
+render_key :: proc(path: string) -> u64 {
+	return hash.fnv64a(transmute([]u8)path)
+}
+
+// A rendering ended: whether it failed, remembered.
+@(private)
+render_done :: proc(e: ^Engine, path: string, ok: bool) {
+	if ok do delete_key(&e.render_failed, render_key(path))
+	else do e.render_failed[render_key(path)] = true
 }
 
 // Whether pad `index` is waiting for its warp's rendering.

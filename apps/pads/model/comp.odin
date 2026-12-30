@@ -201,6 +201,7 @@ comp_poll :: proc(e: ^Engine) {
 	for k := len(e.comp_jobs) - 1; k >= 0; k -= 1 {
 		j := e.comp_jobs[k]
 		if !intrinsics.atomic_load(&j.done) do continue
+		render_done(e, j.out_path, j.ok)
 		comp_job_free(j)
 		unordered_remove(&e.comp_jobs, k)
 		e.audio_dirty = true

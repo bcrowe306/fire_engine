@@ -72,6 +72,9 @@ Export :: struct {
 	was_open: bool,
 	failed:   bool,
 	finished: bool,
+	waiting:  bool, // this pass hasn't begun to play: what it plays is still loading (see `export_ready`)
+	song_was: bool, // `Project.song_mode` and `Engine.cue` before it (until it ends, they are what it plays, and the top)
+	cue_was:  f64,
 	files:    [dynamic]string, // written
 	to_pad:   int, // resample to pad: where the result goes (-1: not that)
 	freeze:   int, // a freeze: the pad (-1: not that)
@@ -132,7 +135,9 @@ export_open :: proc(m: ^Model, x: ^Export) {
 	e := &m.engine
 	preview_stop(e) // not into the export
 	x.was_open = e.host.running
+	x.song_was, x.cue_was = e.project.song_mode, e.cue
 	app.host_close(e.host)
+	stream.set_offline(e.host.streamer, true) // files read as they play: waited for, never silence
 	for &b in x.buf do b = make([]f32, e.host.settings.max_block)
 }
 
@@ -176,32 +181,47 @@ start_pass :: proc(m: ^Model, x: ^Export) {
 	x.writer = w
 	x.done = 0
 	// From the top: the song, or the current sequence.
-	prev := e.project.song_mode
-	e.project.song_mode = x.settings.source == .Song
+	e.project.song_mode, e.cue = x.settings.source == .Song, 0
 	e.export_once = true // a sequence plays once, a song to its end
 	stop(e)
 	sync(e)
 	settle := [2][]f32{x.buf[0][:1], x.buf[1][:1]}
 	app.host_render(e.host, settle[:], 1) // the stop and the mixer take effect
-	// Offline nothing waits for the disk: samples loaded, and audio
-	// tracks' takes buffered from the top, before it plays (2 s at most).
-	for k := 0; k < 1000 && !export_ready(e); k += 1 {
-		time.sleep(2 * time.Millisecond)
-		sync(e)
-		app.host_render(e.host, settle[:], 1)
-	}
-	graph.reset(e.host.graph) // nothing of what played before (or of the last pass) in this one
-	play(e)
-	e.project.song_mode = prev
+	x.waiting = true // (`export_step` plays it, once what it plays is there)
 }
 
+// Waits a moment (EXPORT_WAIT at most, so the app's window stays alive) for
+// what the export plays. Whether it is all there: if not, step again.
+@(private)
+export_wait :: proc(e: ^Engine) -> bool {
+	start := time.tick_now()
+	for !export_ready(e) {
+		if time.tick_since(start) > EXPORT_WAIT do return false
+		time.sleep(2 * time.Millisecond)
+		sync(e) // (renderings that finished)
+	}
+	return true
+}
+
+@(private)
+EXPORT_WAIT :: 15 * time.Millisecond
+
 // Whether what an export plays is ready to: every sample loaded, every
-// audio track's take buffered.
+// warp and edited part rendered. What failed isn't waited for (a file that
+// is gone). Audio tracks' files needn't be buffered: offline, reads wait.
 @(private)
 export_ready :: proc(e: ^Engine) -> bool {
 	for _, src in e.sources do if stream.source_state(src) == .Loading do return false
-	return audio_ready(e)
+	for _, src in e.warp_sources do if stream.source_state(src) == .Loading do return false
+	for j in e.warp_jobs do if render_key(j.out_path) not_in e.render_failed do return false
+	for j in e.comp_jobs do if render_key(j.out_path) not_in e.render_failed do return false
+	return true
 }
+
+// Engine frames an export renders between syncs, which give the audio
+// tracks' players the song's next clips.
+@(private)
+EXPORT_SYNC :: 4096
 
 // Renders and writes up to `budget` engine frames. Returns how far the
 // whole export is (0..1); `x.finished` once it is done.
@@ -210,13 +230,29 @@ export_step :: proc(m: ^Model, x: ^Export, budget := 48_000) -> f64 {
 	e := &m.engine
 	block := e.host.settings.max_block
 	left := budget
+	if x.waiting {
+		if !export_wait(e) do return export_progress(x)
+		x.waiting = false
+		// (What came in while it waited, into the graph.)
+		settle := [2][]f32{x.buf[0][:1], x.buf[1][:1]}
+		app.host_render(e.host, settle[:], 1)
+		graph.reset(e.host.graph) // nothing of what played before (or of the last pass) in this one
+		play(e)
+	}
+	unsynced := EXPORT_SYNC // (the first time round: syncs)
 	for left > 0 && x.done < x.frames {
-		n := min(block, x.frames - x.done, left)
+		if unsynced >= EXPORT_SYNC {
+			unsynced = 0
+			sync(e)
+			if !export_wait(e) do return export_progress(x) // (a clip coming up is being rendered)
+		}
+		n := min(block, x.frames - x.done, left, EXPORT_SYNC - unsynced)
 		views := [2][]f32{x.buf[0][:n], x.buf[1][:n]}
 		app.host_render(e.host, views[:], n)
 		if x.writer != nil do audiofile.rate_writer_write(x.writer, views[:], n)
 		x.done += n
 		left -= n
+		unsynced += n
 	}
 	if x.done >= x.frames {
 		audiofile.rate_writer_close(x.writer)
@@ -226,6 +262,12 @@ export_step :: proc(m: ^Model, x: ^Export, budget := 48_000) -> f64 {
 		if x.pass < len(x.passes) do start_pass(m, x)
 		else do x.finished = true
 	}
+	return export_progress(x)
+}
+
+// How far the whole export is (0..1).
+@(private)
+export_progress :: proc(x: ^Export) -> f64 {
 	total := f64(len(x.passes) * x.frames)
 	return (f64(x.pass * x.frames) + (0 if x.finished else f64(x.done))) / max(total, 1)
 }
@@ -237,6 +279,8 @@ export_finish :: proc(m: ^Model, x: ^Export) -> []string {
 	e := &m.engine
 	if x.writer != nil do audiofile.rate_writer_close(x.writer)
 	x.writer = nil
+	stream.set_offline(e.host.streamer, false)
+	e.project.song_mode, e.cue = x.song_was, x.cue_was
 	stop(e)
 	graph.reset(e.host.graph) // (its tails don't ring on when the device opens again)
 	e.export_solo, e.export_once = {}, false

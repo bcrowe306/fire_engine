@@ -36,6 +36,7 @@ Engine :: struct {
 	warp_jobs: [dynamic]^Warp_Job, // renderings under way
 	comp_sources: map[string]^stream.Source, // audio parts' renderings, by path (see `comp_source`)
 	comp_jobs:    [dynamic]^Comp_Job,
+	render_failed: map[u64]bool, // renderings (`render_key`) whose last try failed: tried again, but not waited for
 	comp_last:    map[int]^stream.Source, // what each clip (slot * PADS + pad) last played
 	warp_bpm:  f64, // the tempo warped pads follow (the one playing)
 	// A meter on each pair of the device's input channels.
@@ -274,6 +275,7 @@ engine_destroy :: proc(e: ^Engine) {
 	delete(e.comp_sources)
 	delete(e.comp_jobs)
 	delete(e.comp_last)
+	delete(e.render_failed)
 	synth_cache_destroy(&e.synth_cache)
 }
 
