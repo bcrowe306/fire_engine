@@ -216,6 +216,23 @@ a_tempo_ramp_past_the_songs_end_plays :: proc(t: ^testing.T) {
 	testing.expect(t, abs(f64(tb.beats_to_seconds(&mp, 8)) - pm.song_seconds(&m.project)) < 1e-9, "as long as an export of it")
 }
 
+// A ramp the loop's end cuts, no point in between: it climbs as it does in
+// the song, up to there, every time round.
+@(test)
+a_tempo_ramp_over_the_loops_end_plays :: proc(t: ^testing.T) {
+	r := song_rig(t, "song_ramp_over_loop", 16, true)
+	defer rig_destroy(r)
+	m := &r.m
+	pm.tempo_point_add(m, {0, 60, true})
+	pm.tempo_point_add(m, {16, 220, false}) // 10 BPM a beat
+	pm.set_song_loop(m, true, 4, 8)
+	mp := pm.song_tempo_map(&m.project, pm.plan_song(&m.project, 0), 4)
+	for x in ([][2]f64{{0, 60}, {2, 80}, {4, 100}, {7, 130}, {8, 100}, {10, 120}, {13, 110}}) {
+		got := tb.tempo_at(&mp, tb.Beats(x[0]))
+		testing.expectf(t, abs(got - x[1]) < 1e-9, "at beat %v: %v, not %v", x[0], got, x[1])
+	}
+}
+
 @(test)
 a_songs_midi_file_has_its_time_signatures :: proc(t: ^testing.T) {
 	r := cut_bar_rig(t, "song_midi_meters", false)

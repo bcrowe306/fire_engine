@@ -130,6 +130,18 @@ is no longer being mutated (publish a new one with an atomic swap).
 | `seconds_at` | Derived: seconds at each tempo point. Rebuilt by `tempo_map_rebuild`. |
 | `meter_beats` | Derived: start beat of each meter point. |
 
+### Tempo_Span
+
+```odin
+Tempo_Span :: struct {
+	from: Beats,
+	to: Beats,
+}
+```
+
+A stretch of a tempo map, for `tempo_map_unroll`: from beat `from` up to
+beat `to`.
+
 ### Sample_Time
 
 ```odin
@@ -260,6 +272,25 @@ Control thread. Inserts or replaces the meter change at beat `at`, which
 starts a bar there: in the middle of one, that bar is cut short. Later
 changes keep their beats (their bars are counted again). May grow the
 map's arrays.
+
+### tempo_map_unroll
+
+```odin
+tempo_map_unroll :: proc(dst: ^Tempo_Map, src: ^Tempo_Map, spans: []Tempo_Span, at: Beats = 0) -> runtime.Allocator_Error
+```
+
+Control thread. Makes `dst` the tempo map of `src` played in `spans`, one
+after the other from beat `at`: what a timeline that counts on needs when
+what it plays goes round a loop or jumps. Each span has the tempos (ramps
+cut where it ends), time signatures and bar lines `src` has there; one that
+begins in the middle of a bar starts a bar. The last goes on past its `to`,
+as `src` does; before `at` it is as at `src`'s start. `dst` is another map
+than `src`, from `tempo_map_init`; what it had is replaced.
+
+```odin
+// A song looping beats 8..16, the first four times round:
+tb.tempo_map_unroll(&m, &song, {{0, 16}, {8, 16}, {8, 16}, {8, 16}})
+```
 
 ### tempo_map_rebuild
 

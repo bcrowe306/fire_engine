@@ -66,6 +66,9 @@ transport.play(clock, song)
 - `locate(clock, song, beat)` jumps, whether playing or stopped.
 - `stop` keeps the position. When the leader stops, the clock carries on at
   its last tempo and bar grid, so launched clips keep time.
+- A song that loops counts on past the loop's end, so its map has to be laid
+  out for each time round: `tb.tempo_map_unroll(&m, &song, {{0, 16}, {8, 16},
+  {8, 16}})` plays beats 0 to 16, then 8 to 16 twice.
 - To change the map, edit yours and call `set_tempo_map` again. Call
   `transport.collect(clock)` now and then (say, once per UI frame) to free
   old copies.

@@ -130,6 +130,78 @@ tempo_map_set_meter_at :: proc(m: ^Tempo_Map, at: Beats, meter: Meter) -> mem.Al
 	return nil
 }
 
+// A stretch of a tempo map, for `tempo_map_unroll`: from beat `from` up to
+// beat `to`.
+Tempo_Span :: struct {
+	from, to: Beats,
+}
+
+// Control thread. Makes `dst` the tempo map of `src` played in `spans`, one
+// after the other from beat `at`: what a timeline that counts on needs when
+// what it plays goes round a loop or jumps. Each span has the tempos (ramps
+// cut where it ends), time signatures and bar lines `src` has there; one that
+// begins in the middle of a bar starts a bar. The last goes on past its `to`,
+// as `src` does; before `at` it is as at `src`'s start. `dst` is another map
+// than `src`, from `tempo_map_init`; what it had is replaced.
+//
+//	// A song looping beats 8..16, the first four times round:
+//	tb.tempo_map_unroll(&m, &song, {{0, 16}, {8, 16}, {8, 16}, {8, 16}})
+tempo_map_unroll :: proc(dst, src: ^Tempo_Map, spans: []Tempo_Span, at: Beats = 0) -> mem.Allocator_Error {
+	assert(dst != src)
+	clear(&dst.tempos)
+	clear(&dst.meters)
+	append(&dst.tempos, Tempo_Point{0, src.tempos[0].bpm_start, src.tempos[0].bpm_start}) or_return
+	append(&dst.meters, Meter_Point{meter = src.meters[0].meter}) or_return
+	tempo_map_rebuild(dst)
+
+	// A bar line of `src`'s, where the ones so far don't lead to it or its
+	// meter is another.
+	place :: proc(dst: ^Tempo_Map, at: Beats, meter: Meter) -> mem.Allocator_Error {
+		last := len(dst.meters) - 1
+		if dst.meters[last].meter == meter {
+			bars := f64(at - dst.meter_beats[last]) / beats_per_bar(meter)
+			if abs(bars - math.round(bars)) * beats_per_bar(meter) < f64(BAR_EPS) do return nil
+		}
+		return tempo_map_set_meter_at(dst, at, meter)
+	}
+
+	at := at
+	for span, k in spans {
+		open := k + 1 == len(spans)
+		if !open && span.to <= span.from do continue
+		// Meters: at the span's start, at its first bar line, at each change.
+		meter, _, beat0 := meter_at_beat(src, span.from)
+		place(dst, at, meter) or_return
+		bar := beats_per_bar(meter)
+		line := beat0 + Beats((math.floor(f64(span.from - beat0 + BAR_EPS) / bar) + 1) * bar)
+		for b in src.meter_beats do if b > span.from + BAR_EPS do line = min(line, b)
+		if open || line < span.to - BAR_EPS {
+			line_meter, _, _ := meter_at_beat(src, line)
+			place(dst, at + line - span.from, line_meter) or_return
+		}
+		for p, i in src.meters do if b := src.meter_beats[i]; b > span.from + BAR_EPS && (open || b < span.to - BAR_EPS) {
+			place(dst, at + b - span.from, p.meter) or_return
+		}
+		// Tempos: the segment the span starts in, and those that start in it.
+		for i := tempo_index(src, span.from); i < len(src.tempos); i += 1 {
+			p := src.tempos[i]
+			start := max(p.start, span.from)
+			if !open && start >= span.to do break
+			to := p.bpm_start
+			if i + 1 < len(src.tempos) {
+				to = p.bpm_end
+				if !open && src.tempos[i + 1].start > span.to do to = tempo_at(src, span.to)
+			}
+			point := Tempo_Point{at + start - span.from, tempo_at(src, start), to}
+			if last := &dst.tempos[len(dst.tempos) - 1]; last.start == point.start do last^ = point
+			else do append(&dst.tempos, point) or_return
+		}
+		at += span.to - span.from
+	}
+	tempo_map_rebuild(dst)
+	return nil
+}
+
 // Beats closer than this are one: a bar line reached by adding up floats.
 @(private)
 BAR_EPS :: Beats(1e-6)

@@ -271,58 +271,27 @@ set_song_loop :: proc(m: ^Model, on: bool, start, end: f64, drag := false) {
 // round its loop (it goes round in its clip while the timeline counts on).
 // Temporary allocator.
 song_tempo_map :: proc(p: ^Project, pl: Plan, passes: int) -> (m: tb.Tempo_Map) {
+	song := song_lanes_map(p)
+	_ = tb.tempo_map_init(&m, allocator = context.temp_allocator)
+	spans := make([dynamic]tb.Tempo_Span, context.temp_allocator)
+	if pl.loop_end > pl.loop_start {
+		append(&spans, tb.Tempo_Span{0, tb.Beats(pl.loop_end)})
+		for _ in 1 ..< max(passes, 1) do append(&spans, tb.Tempo_Span{tb.Beats(pl.loop_start), tb.Beats(pl.loop_end)})
+	} else {
+		append(&spans, tb.Tempo_Span{0, tb.Beats(song_beats(p))})
+	}
+	_ = tb.tempo_map_unroll(&m, &song, spans[:], tb.Beats(pl.at))
+	return
+}
+
+// The song's tempo lane and time signature lane as they are, in song beats.
+// Temporary allocator.
+@(private)
+song_lanes_map :: proc(p: ^Project) -> (m: tb.Tempo_Map) {
 	pts := song_tempo_points(p)
-	_ = tb.tempo_map_init(&m, pts[0].bpm if len(pts) > 0 else 120, meter_of(p.transport.time_sig), context.temp_allocator)
-	// (To the lanes' last points: a ramp may lead past the song's end.)
-	end := max(song_beats(p), pts[len(pts) - 1].beat + 1 if len(pts) > 0 else 0)
-	lo, hi := 0.0, end
-	looping := pl.loop_end > pl.loop_start
-	if looping do lo, hi = pl.loop_start, pl.loop_end
-	// Each pass: its song beats [from, to) at timeline beat `at`.
-	Pass :: struct { from, to, at: f64 }
-	runs := make([dynamic]Pass, context.temp_allocator)
-	append(&runs, Pass{0, hi if looping else end, pl.at})
-	if looping do for k in 1 ..< max(passes, 1) do append(&runs, Pass{lo, hi, pl.at + hi + f64(k - 1) * (hi - lo)})
-	// Tempo: at each pass's start its tempo there, then its points.
-	Entry :: struct { at, bpm: f64, ramp: bool, song: f64 }
-	es := make([dynamic]Entry, context.temp_allocator)
-	ramping :: proc(pts: []Tempo_Point, beat: f64) -> bool {
-		r := false
-		for pt in pts do if pt.beat <= beat do r = pt.ramp
-		return r
-	}
-	for r in runs {
-		append(&es, Entry{r.at, tempo_in(pts, r.from), ramping(pts, r.from), r.from})
-		for pt in pts do if pt.beat > r.from && pt.beat < r.to do append(&es, Entry{r.at + pt.beat - r.from, pt.bpm, pt.ramp, pt.beat})
-	}
-	for e, i in es {
-		target := -1.0
-		if e.ramp {
-			// To the next entry's tempo; a pass ends where its loop does, at
-			// the tempo the song has there.
-			if i + 1 < len(es) {
-				n := es[i + 1]
-				target = n.bpm if n.song > e.song else tempo_in(pts, hi)
-			}
-		}
-		_ = tb.tempo_map_set_tempo(&m, tb.Beats(e.at), e.bpm, target)
-	}
-	// Time signatures: each pass's bars as the ruler has them (`song_bars`).
-	// A bar that isn't where the ones before it lead (the lane cut one short,
-	// or the loop did, going round) starts at a point of its own.
-	bars := song_bars(p, hi)
-	Bars :: struct { at: f64, sig: Time_Sig } // the last point
-	last := Bars{0, p.transport.time_sig}
-	place :: proc(m: ^tb.Tempo_Map, last: ^Bars, at: f64, sig: Time_Sig) {
-		n := (at - last.at) / bar_len(last.sig)
-		if sig == last.sig && abs(n - math.round(n)) < 1e-6 do return
-		_ = tb.tempo_map_set_meter_at(m, tb.Beats(at), meter_of(sig))
-		last^ = {at, sig}
-	}
-	for r in runs {
-		place(&m, &last, r.at, song_meter_at(p, r.from))
-		for b in bars do if b > r.from + 1e-9 && b < r.to - 1e-9 do place(&m, &last, r.at + b - r.from, song_meter_at(p, b))
-	}
+	_ = tb.tempo_map_init(&m, pts[0].bpm, meter_of(p.transport.time_sig), context.temp_allocator)
+	for pt, i in pts do _ = tb.tempo_map_set_tempo(&m, tb.Beats(pt.beat), pt.bpm, pts[i + 1].bpm if pt.ramp && i + 1 < len(pts) else -1)
+	for mt in p.song.meters[:p.song.meter_count] do _ = tb.tempo_map_set_meter_at(&m, tb.Beats(mt.beat), meter_of(mt.sig))
 	return
 }
 

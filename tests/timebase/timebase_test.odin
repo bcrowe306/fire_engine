@@ -115,6 +115,50 @@ a_meter_change_cuts_a_bar_short :: proc(t: ^testing.T) {
 	testing.expect_value(t, m.meters[1], tb.Meter_Point{bar = 3, meter = {4, 4}})
 }
 
+// A song going round a loop: every pass has the song's tempos, seconds and
+// bar lines.
+@(test)
+a_map_unrolls_round_a_loop :: proc(t: ^testing.T) {
+	song, m: tb.Tempo_Map
+	tb.tempo_map_init(&song, 120, {4, 4})
+	tb.tempo_map_init(&m, 77, {5, 4}) // (what it had goes)
+	defer tb.tempo_map_destroy(&song)
+	defer tb.tempo_map_destroy(&m)
+	tb.tempo_map_set_tempo(&song, 4, 60, 180) // a ramp over the loop's end
+	tb.tempo_map_set_tempo(&song, 12, 180)
+	tb.tempo_map_set_meter_at(&song, 6, {3, 4}) // bars at 0, 4, 6, 9, 12...
+	testing.expect_value(t, tb.tempo_map_unroll(&m, &song, {{0, 10}, {5, 10}, {5, 10}, {5, 10}}), nil)
+	first := tb.beats_to_seconds(&song, 10)
+	pass := first - tb.beats_to_seconds(&song, 5)
+	for k in 0 ..< 3 {
+		at := tb.Beats(10 + 5 * k)
+		for x in ([]f64{0, 0.5, 1, 2.25, 4, 4.75}) {
+			kit.expect_near(t, tb.tempo_at(&m, at + tb.Beats(x)), tb.tempo_at(&song, tb.Beats(5 + x)), 1e-9, "tempo")
+			want := first + tb.Seconds(k) * pass + tb.beats_to_seconds(&song, tb.Beats(5 + x)) - tb.beats_to_seconds(&song, 5)
+			kit.expect_near(t, f64(tb.beats_to_seconds(&m, at + tb.Beats(x))), f64(want), 1e-9, "seconds")
+		}
+		// The loop's start begins a bar; then the song's at 6 and 9.
+		for x in ([]f64{0, 1, 4}) {
+			bbt := tb.beats_to_bbt(&m, at + tb.Beats(x))
+			testing.expectf(t, bbt.beat == 0 && bbt.tick == 0, "pass %d: a bar at %v (%v)", k, x, bbt)
+		}
+		meter, _, _ := tb.meter_at_beat(&m, at + 0.5)
+		testing.expect_value(t, meter, tb.Meter{4, 4})
+		meter, _, _ = tb.meter_at_beat(&m, at + 1.5)
+		testing.expect_value(t, meter, tb.Meter{3, 4})
+	}
+	// Once through, it is the song (and goes on as it does); later, from there.
+	tb.tempo_map_unroll(&m, &song, {{0, 1}})
+	for x in ([]f64{0, 5, 8, 11, 30}) {
+		testing.expect_value(t, tb.tempo_at(&m, tb.Beats(x)), tb.tempo_at(&song, tb.Beats(x)))
+		testing.expect_value(t, tb.beats_to_bbt(&m, tb.Beats(x)), tb.beats_to_bbt(&song, tb.Beats(x)))
+	}
+	tb.tempo_map_unroll(&m, &song, {{0, 1}}, at = 3)
+	testing.expect_value(t, tb.tempo_at(&m, 2), 120)
+	kit.expect_near(t, tb.tempo_at(&m, 9), tb.tempo_at(&song, 6), 1e-9, "from beat 3")
+	testing.expect_value(t, tb.beats_to_bbt(&m, 3), tb.Bar_Beat_Tick{1, 0, 0})
+}
+
 @(test)
 loops_are_measured_in_beats :: proc(t: ^testing.T) {
 	testing.expect_value(t, tb.loop_beats(2, 120), 4)   // one bar
