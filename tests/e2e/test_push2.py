@@ -5,12 +5,14 @@ the pads' volumes, Device showing Pads' view of the sound; a picture of
 its display (the virtual controller)."""
 
 import os
+import signal
 import sys
+import threading
 import time
 
 import pytest
 
-from pads import ROOT, Pads
+from pads import ROOT, Pads, PadsError
 
 # Its User Port's name as each system gives it.
 PORT = {"darwin": "Ableton Push 2 User Port", "win32": "MIDIIN2 (Ableton Push 2) 1"}.get(sys.platform, "Ableton Push 2 1:1")
@@ -198,6 +200,32 @@ def test_a_pad_flashes_its_colour_as_it_sounds(pads, fixtures):
     assert (0xC0, 0x80, 0x40) in seen and unlit in seen, seen
 
 
+@pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="stops the app for moments")
+def test_a_pad_flashes_however_seldom_the_lights_are_drawn(pads, fixtures):
+    """A slow machine: longer between two draws of the lights than a flash
+    lasts. A colour the Push hasn't takes two (its palette slot, the light)."""
+    plug(pads)
+    pads.api("pad_load_sample", pad=2, path=os.path.join(fixtures, "kick.wav"))
+    pads.api("pad_set_color", pad=2, color=0xC08040)
+    settle(pads)
+    unlit = shows(pads, 38)
+    play = threading.Thread(target=lambda: pads.api("pad_play", pad=2, on=True, velocity=1))
+    try:
+        for k in range(20):
+            os.kill(pads.proc.pid, signal.SIGSTOP)
+            if k == 0:
+                play.start()  # (it arrives while the app is stopped)
+            time.sleep(0.15)
+            os.kill(pads.proc.pid, signal.SIGCONT)
+            time.sleep(0.004)
+    finally:
+        os.kill(pads.proc.pid, signal.SIGCONT)
+    play.join()
+    settle(pads)
+    assert (0xC0, 0x80, 0x40) in shown_history(pads, 38), shown_history(pads, 38)[-6:]
+    assert shows(pads, 38) == unlit  # and back
+
+
 def test_session_cycles_between_pads_and_sequences(pads):
     plug(pads)
     pads.cmd("midiport play push B0 33 7F")  # Session: Sequences
@@ -257,6 +285,19 @@ def display_png(pads, path):
 def press(pads, cc):
     pads.cmd(f"midiport play push B0 {cc:02X} 7F")
     pads.cmd(f"midiport play push B0 {cc:02X} 00")
+
+
+def offers(pads, button, kind="Device"):
+    """Waits until the panel on the display offers `button` (View_Button): it
+    is there once the display has drawn it, on a busy machine a while later."""
+    for _ in range(100):
+        pads.wait(2)
+        try:
+            if pads.api("view_state", kind=kind, page=0)["buttons"] >> button & 1:
+                return
+        except PadsError:  # (not asked for yet)
+            pass
+    raise AssertionError(f"the {kind} panel never offered button {button}")
 
 
 def turn(pads, encoder, steps):
@@ -866,7 +907,7 @@ def test_buses_and_main_get_devices_added_edited_and_removed_from_the_push(pads)
     pads.wait(5)
     press(pads, 20)  # Bus A selected: the device panel shows its chain
     press(pads, 0x6E)  # Device: its first slot, empty: Add an Effect
-    pads.wait(8)
+    offers(pads, 0)
     press(pads, 20)  # Add (the first encoder's effect)
     pads.wait(8)
     assert slot("Bus", 0, 0)["kind"] != 0

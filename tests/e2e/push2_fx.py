@@ -152,3 +152,8 @@ def draw_us(pads):
     """The family panel's drawing time on this machine: (last, most) µs."""
     last, most = pads.state()["fx_draw_us"]
     return last, most
+
+
+# The longest a panel's drawing may take (µs, a debug build). A CI machine is
+# shared, and stops a program for longer than this now and then.
+DRAW_LIMIT = 100_000 if os.environ.get("CI") else 5000

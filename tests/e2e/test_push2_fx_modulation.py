@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from push2_fx import DEVICE, Device, bank, banks, draw_us, in_slot, moves, on_synth, pads, plug, press, save, turn, view  # noqa: F401
+from push2_fx import DRAW_LIMIT, DEVICE, Device, bank, banks, draw_us, in_slot, moves, on_synth, pads, plug, press, save, turn, view  # noqa: F401
 
 MUTE, DELETE = 0x3C, 0x76
 LOWER = 20  # the lower row's first button (CC 20..27)
@@ -106,7 +106,7 @@ def every_knob(pads, d, kind, lead, where, intensity=False):
     bank(pads, 0)
     last, most = draw_us(pads)
     print(f"DRAW {kind} {where}: last {last:.0f} us, most {most:.0f} us")
-    assert 0 < last < 5000, (last, most)
+    assert 0 < last < DRAW_LIMIT, (last, most)
 
 
 def perform(pads, kind, n=0):

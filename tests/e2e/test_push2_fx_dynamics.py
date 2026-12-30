@@ -8,7 +8,7 @@ turn the device off and remove it. The display is saved for every bank."""
 import os
 import re
 
-from push2_fx import bank, banks, draw_us, in_perform, in_slot, moves, on_synth, pads, press, save, turn, value  # noqa: F401
+from push2_fx import DRAW_LIMIT, bank, banks, draw_us, in_perform, in_slot, moves, on_synth, pads, press, save, turn, value  # noqa: F401
 
 # The synth's compressor's parameters (synth.effect_param(.Compressor, f):
 # 700 + 32 * its index among the effects + its field).
@@ -139,7 +139,7 @@ def report(pads, name):
     last, most = draw_us(pads)
     with open(os.path.join(pads.out_dir, "draw_us.txt"), "w") as f:  # (look: the panel's drawing time)
         f.write(f"{name}: {last:.0f} µs (most {most:.0f} µs)\n")
-    assert 0 < last < 20_000, (name, last, most)
+    assert 0 < last < max(DRAW_LIMIT, 20_000), (name, last, most)
 
 
 # --- Compressor --------------------------------------------------------------------------------

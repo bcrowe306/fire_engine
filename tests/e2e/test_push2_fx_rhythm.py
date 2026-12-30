@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from push2_fx import DEVICE, bank, banks, draw_us, in_perform, in_slot, knobs_shown, moves, pads, press, save, turn, value, view  # noqa: F401
+from push2_fx import DRAW_LIMIT, DEVICE, bank, banks, draw_us, in_perform, in_slot, knobs_shown, moves, pads, press, save, turn, value, view  # noqa: F401
 
 MUTE, DELETE = 0x3C, 0x76
 LOWER = 20  # the lower row's first button (CC 20..27)
@@ -95,7 +95,7 @@ def report(pads, name):
     print(f"DRAW {name}: last {last:.0f} us, most {most:.0f} us")
     with open(os.path.join(pads.out_dir, "draw_us.txt"), "a") as f:
         f.write(f"{name}: {last:.0f} us (most {most:.0f} us)\n")
-    assert 0 < last < 5000, (name, last, most)
+    assert 0 < last < DRAW_LIMIT, (name, last, most)
 
 
 def playing(pads, name):

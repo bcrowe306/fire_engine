@@ -61,7 +61,9 @@ one (and are converted), but things will change, and some will break.
   the disk; a song's export has all its audio clips, from its first bar
   wherever the playhead was.
 - **Fixes**: bar lines where the ruler has them when a time signature
-  change or a loop cuts a bar short; no pop at a synth note's start; envelopes without corners;
+  change or a loop cuts a bar short; a tempo ramp that a loop's end cuts
+  climbs as fast as it should; pads flash on Push 2 however slow the
+  computer; no pop at a synth note's start; envelopes without corners;
   Sync LFOs follow the sequencer; the knob menu's ImGui error; the
   slicer's playhead when warped; the Browser's arrow keys; Pads starting
   when its audio device is unplugged; and more.

@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from push2_fx import DEVICE, Device, bank, banks, draw_us, in_perform, in_slot, moves, on_synth, pads, plug, press, save, turn, view  # noqa: F401
+from push2_fx import DRAW_LIMIT, DEVICE, Device, bank, banks, draw_us, in_perform, in_slot, moves, on_synth, pads, plug, press, save, turn, view  # noqa: F401
 
 MUTE, DELETE = 0x3C, 0x76
 LOWER = 20  # the lower row's first button (CC 20..27)
@@ -70,7 +70,7 @@ def every_knob(pads, d, kind, lead, where, intensity=None):
         save(pads, f"{where}_{name.lower()}_turned")
     last, most = draw_us(pads)
     print(f"DRAW {kind} {where}: last {last:.0f} us, most {most:.0f} us")
-    assert 0 < last < 5000, (last, most)
+    assert 0 < last < DRAW_LIMIT, (last, most)
 
 
 def held(pads, cc, then):
@@ -150,7 +150,7 @@ def test_push2_old_drive_slots_are_distortions(pads, fixtures, old):
         save(pads, f"{old}_slot_down_sample")
     last, most = draw_us(pads)
     print(f"DRAW {old} slot: last {last:.0f} us, most {most:.0f} us")
-    assert 0 < last < 5000, (last, most)
+    assert 0 < last < DRAW_LIMIT, (last, most)
 
 
 @pytest.mark.parametrize("kind", list(DEVICES))

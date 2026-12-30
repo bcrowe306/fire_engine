@@ -63,11 +63,17 @@ Grid :: struct {
 	held:   [64]bool,
 	struck: [pa.PADS]i64, // each pad's hits as last seen
 	lit:    [pa.PADS]time.Tick, // when each pad's flash ends
+	lit_to: [pa.PADS]u64, // ... and the render it lasts to at least (FLASH_RENDERS)
 	routed_bank: i64, // Perform: the bank its pads' quarter is routed to
 }
 
 // How long a pad flashes after it sounds (the window's pads: 0.12 s).
 FLASH_MS :: 120
+
+// ... and for how many renders at least: a colour the Push hasn't takes two
+// to show (its palette slot, then the light), more when others wait for
+// theirs, and a slow machine may take FLASH_MS over one.
+FLASH_RENDERS :: 4
 
 // The grid's index of a pad: 0 at the bottom left, along each row.
 grid_index :: proc(c: ^kit.Control) -> int {
@@ -92,7 +98,7 @@ grid_make :: proc(cs: ^kit.Control_Surface, name: string, pads: ^kit.Matrix, kin
 	g.on_activate = proc(c: ^kit.Component) {
 		g := (^Grid)(c)
 		if t := (^Push2)(c.cs.user).pads_api; t != nil do for &n, i in g.struck do t.pad_struck(t.api, i64(i), &n) // (old hits: no flash)
-		g.lit = {}
+		g.lit, g.lit_to = {}, {}
 		render_show((^Push2)(c.cs.user), g)
 	}
 	g.on_deactivate = proc(c: ^kit.Component) {
@@ -256,8 +262,9 @@ pad_cell :: proc(g: ^Grid, n: int, selected: bool) -> Cell {
 	if t.pad_struck(t.api, i64(n), &hits) == .Ok && hits != g.struck[n] {
 		g.struck[n] = hits
 		g.lit[n] = time.tick_add(p.render.now, FLASH_MS * time.Millisecond)
+		g.lit_to[n] = p.render.renders + FLASH_RENDERS
 	}
-	if time.tick_diff(p.render.now, g.lit[n]) > 0 do cell = cell_colour(c, fallback = WHITE)
+	if time.tick_diff(p.render.now, g.lit[n]) > 0 || p.render.renders < g.lit_to[n] do cell = cell_colour(c, fallback = WHITE)
 	return cell
 }
 
