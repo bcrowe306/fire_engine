@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarizes a Spall trace (fire:prof, `pads --trace FILE`) per thread and zone.
+"""Summarizes a Spall trace (fire:prof, as Pads' `--trace FILE` writes) per thread and zone.
 
     python3 scripts/prof.py trace.spall                # every thread, top 25 zones by self time
     python3 scripts/prof.py trace.spall --top 50 --thread audio

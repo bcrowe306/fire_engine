@@ -9,11 +9,11 @@
 #   ./scripts/libusb.sh --clean  start over
 #
 # Result: vendor/libusb/lib/<os>_<arch>/libusb.a (windows_x86_64/libusb.lib),
-# gitignored. libusb is LGPL-2.1+; it is linked into Pads (GPL-3.0+).
+# gitignored. libusb is LGPL-2.1+; apps that link it carry its licence.
 # Needs git, CMake 3.16+ and a C compiler. Linux: no libudev (netlink).
 set -euo pipefail
 
-LIBUSB_TAG="v1.0.29" # (also in apps/pads/licenses.odin, the note Pads shows with its licence)
+LIBUSB_TAG="v1.0.29" # (Pads names it too, in its licenses.odin)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/.deps/src/libusb"
 BUILD="$ROOT/.deps/build/libusb"

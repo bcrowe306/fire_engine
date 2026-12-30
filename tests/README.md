@@ -40,11 +40,13 @@ failure. Logs stay in `.test_artifacts/.run/`. `FIRE_TIMEOUT` (seconds, default
 `.github/workflows/ci.yml` runs on every push and pull request:
 
 - **test**, on macOS, Linux (x86-64 and ARM64) and Windows, at `-o:none` and
-  `-o:speed`: `scripts/test.sh`. At `-o:none` also the examples, the generated
-  files, and Pads type-checked (`odin check`) with each system's own code.
+  `-o:speed`: `scripts/test.sh`. At `-o:none` also the examples, the
+  reference, and the app layer type-checked (`odin check`) with each system's
+  own code.
 - **app**, on Linux: `task deps` (its libraries cached until `taskfiles/deps.yml`
-  or a script it runs changes), Pads built, then `tests/app_ui`,
-  `task app:ui-tests` and `task app:e2e HEADLESS=1` on Mesa's software Vulkan.
+  or a script it runs changes), then `tests/app_ui`, `task app:ui-tests` and the
+  widget gallery on Mesa's software Vulkan. Pads' end-to-end tests, in its own
+  repository, cover the rest of the app layer.
 
 A failed job uploads `.test_artifacts/` (the app job also its screenshots).
 The runners have no sound or MIDI devices: tests that need one skip there.

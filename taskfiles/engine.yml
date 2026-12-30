@@ -39,8 +39,3 @@ tasks:
     desc: Fetch and build Ableton Link (GPL, into third_party/) for fire:link.
     cmds:
       - bash ./scripts/link.sh
-
-  surface:
-    desc: Build the example C control surface, pads_mini.fsurf (tests/pads_api_c skips without it).
-    cmds:
-      - bash ./scripts/surface.sh

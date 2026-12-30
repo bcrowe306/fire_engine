@@ -5,11 +5,12 @@ description: Building GUI apps on Fire Engine with app:ui (SDL3, SDL_GPU and Dea
 
 The application layer lives outside the engine, in `app/` (the `app`
 collection): `app:ui` is the window and GUI, `app:core` the model, commands
-and engine host (from the next milestone), and `app:devices` the driver of
+and engine host (see [its guide](/guides/app-core/)), and `app:devices` the driver of
 control surfaces' USB and HID devices (libusb and SDL3's hidapi; see
-[Control surfaces](/guides/surfaces/)). Apps built with it live in
-`apps/`; the first is **Pads**, a sampler and sequencer. The engine never
-imports any of it.
+[Control surfaces](#control-surfaces) below). `apps/` has its widget gallery
+and UI tests; [**Pads**](https://github.com/bcrowe306/pads), a sampler and
+sequencer in its own repository, is built with it. The engine never imports
+any of it.
 
 `ui.Offscreen` draws UI into a texture of any size in an ImGui context of
 its own (the window's fonts and theme), read back as RGBA a frame later:
@@ -19,8 +20,8 @@ Build the libraries once (`task deps`, see [Building](/guides/building/)),
 then:
 
 ```bash
-task app:run                       # build and run Pads
-task app:drive -- tests/app_ui/drive/pads.txt   # run it from a script
+task app:gallery                   # build and run the widget gallery
+task app:gallery -- --headless --drive tests/app_ui/drive/gallery.txt   # run it from a script
 ```
 
 ## The platform
@@ -87,9 +88,8 @@ Lucide's icons are merged into each weight, so labels mix icons and text:
 `ui.ICON_PLAY + "  Play"`. `app/ui/icons.odin` has a constant for each of
 Lucide's 2,342 icons. Pads' releases are built with
 `-define:FIRE_ICONS_USED=true`: the font then has only the icons the sources
-name (45 KB, not 986 KB). After using a new icon, run
-`python3 scripts/icons_font.py` (needs fontTools) and commit
-`vendor/fonts/Lucide/lucide-used.*`; a release build fails if one is missing.
+name (45 KB, not 986 KB): `vendor/fonts/Lucide/lucide-used.*`, made by
+`scripts/icons_font.py` in Pads' repository and committed here.
 
 ## Widgets
 
@@ -123,8 +123,8 @@ if e.ended do app.seal(&history)   // the next drag is its own undo step
 |--------|--------------------|-----------------|
 | `waveform` | zoom (wheel), pan (Shift+wheel), drag markers, drag a selection | `Wave_Edit`: marker moved/released, selection, click |
 | `step_grid` | click or drag to paint cells on or off | an `Edit`; the cells |
-| `piano_roll` | click to add, drag to move, drag the end to resize, right-click to delete | `Roll_Edit`: what to add, move or delete |
-| `automation_lane` | click to add a point, drag to move, right-click to delete | `Lane_Edit` |
+| `piano_roll` | click to add, drag to move, drag the end to resize, right-click a note | `Roll_Edit`: what to add or move, and the note to open a menu for |
+| `automation_lane` | click to add a point, drag to move, right-click a point | `Lane_Edit` |
 
 The piano roll and the automation lane never change the notes or points
 they are given: they say what the user asked for, and the app makes a
@@ -230,11 +230,11 @@ quits when it ends. Under a driver the platform advances time by a fixed
 1/60 s per frame, so screenshots are repeatable.
 
 ```bash
-.build/app/pads --drive script.txt --out shots/ [--headless]
+.build/app/gallery --drive script.txt --out shots/ [--headless]
 ```
 
 Apps add their own commands with `Driver.command` (Pads: `load`, `hit`,
-`chop`, `expect`... see [Pads](/guides/pads/); the gallery: `theme`,
+`chop`, `expect`...; the gallery: `theme`,
 `action ID`). `drop X Y PATH` drops a file on the window as the desktop
 would.
 
@@ -250,8 +250,7 @@ test-engine hooks (`vendor/imgui/probe.cpp`, built into the static
 library by `task deps`). It also catches ImGui's **conflicting IDs** (two
 items with one id: clicks go to the wrong one, a popup's items are drawn
 twice): each is said on stderr, `imgui: conflicting ID: "<label>" in
-window "<window>"`, and a scripted run (`--drive`) exits 1; the e2e
-harness fails a test whose app said one (`Pads.expect_no_id_conflicts`).
+window "<window>"`, and a scripted run (`--drive`) exits 1.
 In a loop, give each row its own id (`PushID`, or the index in the "##"
 part). Commands that use the probe wait up to a second for their item to
 show:
@@ -327,13 +326,46 @@ crashes. Pass a `cstring(...)` or `fmt.ctprintf(...)`. `task app:lint`
 task app:test
 ```
 
-- `tests/e2e` drives Pads end to end over the control socket (pytest):
-  see [Pads](/guides/pads/#end-to-end-tests-and-live-control).
+- [Pads](https://github.com/bcrowe306/pads)' `tests/e2e` drives the whole app over the control
+  socket (pytest), and with it most of the app layer.
+
+## Control surfaces
+
+`app.Surfaces` (`app/core/surfaces.odin`) hosts hardware controllers through
+[fire-surface](https://github.com/bcrowe306/fire-surface), a git submodule
+(`extern/fire-surface`; `git submodule update --init` after cloning). A
+surface is a `.fsurf` library that knows a controller; `Surfaces` loads them
+from the folders the app names, matches them to the MIDI ports, and starts
+the one that fits.
+
+- **MIDI:** a surface's claim table is applied on the audio thread, before
+  the engine sees a message (`midi.Input_Filter`): claimed messages go to the
+  surface only, observed ones to both, remapped ones to the engine changed,
+  and the rest pass. A note off goes where its note on went.
+- **The app's features** reach a surface as extensions (`fsurf.daw`, or the
+  app's own) through `Surfaces_Config.extension`.
+- **USB displays and HID devices** are opened by a `Device_Driver`:
+  `app:devices` for real ones, `devices_fake_create` for tests. Each has a
+  thread of its own, and one unplugged is tried again each second.
+
+USB bulk devices need, per system:
+
+- **macOS:** nothing.
+- **Linux:** a udev rule letting the user open the device. For Push 2, as
+  root:
+
+  ```bash
+  echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2982", ATTR{idProduct}=="1967", MODE="0666"' > /etc/udev/rules.d/60-push2.rules
+  udevadm control --reload-rules && udevadm trigger
+  ```
+
+- **Windows:** the WinUSB driver bound to the interface (Push 2's display has
+  it).
 
 ## Cost
 
 On an Apple M-series Mac, headless, building and submitting a frame takes
 about 0.07 ms of CPU for ImGui's demo window and 0.35 ms (1.2 ms at the
 99th percentile) for the gallery's whole workspace: three docked panels
-with every widget and editor. `pads --profile N` and `gallery --profile N`
-measure it on any machine.
+with every widget and editor. `gallery --profile N`
+measures it on any machine.

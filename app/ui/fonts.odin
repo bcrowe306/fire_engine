@@ -9,8 +9,9 @@ import im "deps:imgui"
 @(private) OPEN_SANS_BOLD := #load("../../vendor/fonts/OpenSans/OpenSans-Bold.ttf")
 // Lucide icons (ISC licence; vendor/fonts/Lucide/LICENSE), merged into each
 // text font so labels can mix icons and text (see icons.odin). All of them,
-// or with -define:FIRE_ICONS_USED=true (Pads' releases) only those the
-// sources use, a megabyte less (scripts/icons_font.py makes and checks it).
+// or with -define:FIRE_ICONS_USED=true (Pads' releases) only those in
+// lucide-used.txt, a megabyte less (Pads' scripts/icons_font.py makes and
+// checks it: a new icon in a release is committed here first).
 @(private) FIRE_ICONS_USED :: #config(FIRE_ICONS_USED, false)
 when FIRE_ICONS_USED {
 	@(private) LUCIDE := #load("../../vendor/fonts/Lucide/lucide-used.ttf")

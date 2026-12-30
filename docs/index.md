@@ -47,13 +47,16 @@ DAW, a headless box on a single-board computer) on top of its packages.
    [scales, chords and progressions](/guides/harmony/) for what they play.
 7. [Writing a node](/guides/writing-a-node/): your own DSP, and testing it.
 8. [Plug-ins](/guides/plugins/): hosting CLAP plug-ins, and making them from your nodes.
-   And [control surfaces](/guides/surfaces/): hardware controllers, through fire-surface.
+   And [control surfaces](/guides/app-layer/#control-surfaces): hardware controllers, through fire-surface.
 9. [Saving sessions](/guides/sessions/): the whole engine to one file, and back.
 10. [Single-board computers](/guides/single-board-computers/): ARM Linux boards like the Raspberry Pi, and what fits on them.
 11. [Building](/guides/building/) every part with Task, and [the application layer](/guides/app-layer/): GUI apps with SDL3 and Dear ImGui, driven from scripts for testing.
     Its model side: [commands, undo and events](/guides/app-core/).
 
 The [design notes](/design/graph/) explain how the engine works inside and why.
+Those of the synth and the effects also plan their panels in
+[Pads](https://github.com/bcrowe306/pads), a sampler and sequencer built on Fire Engine: `apps/pads` and
+`tests/e2e` there are paths in its repository.
 
 ## Rules that hold everywhere
 

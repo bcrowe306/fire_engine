@@ -1,6 +1,6 @@
 # Third-party libraries the app layer links statically: SDL3, Dear ImGui and
-# libusb;
-# and Ableton Link, which Pads builds in.
+# libusb; and Ableton Link, for fire:link. Apps built on Fire Engine (Pads,
+# with the engine as its submodule) build theirs with these tasks too.
 # Sources are fetched at pinned versions into .deps/ (gitignored) and the
 # libraries are built into the vendored bindings' folders, where the Odin
 # packages look for them:
@@ -39,12 +39,12 @@ tasks:
     desc: Fetch libusb (LGPL-2.1+) at its pinned tag and build it static, for control surfaces' USB devices (a display's, Push 2's).
     status:
       - ls {{.ROOT_DIR}}/vendor/libusb/lib/*/libusb.* > /dev/null 2>&1
-      - test -f {{.ROOT_DIR}}/vendor/libusb/COPYING.libusb # (its licence: built into Pads)
+      - test -f {{.ROOT_DIR}}/vendor/libusb/COPYING.libusb # (its licence: apps carry it)
     cmds:
       - bash {{.ROOT_DIR}}/scripts/libusb.sh
 
   link:
-    desc: Fetch and build Ableton Link (GPL-2.0+) for Pads (GPL-3.0+); fire:link and its tests use it too.
+    desc: Fetch and build Ableton Link (GPL-2.0+) for fire:link and its tests.
     status:
       # (Not `ls` of a pattern: Task's own on Windows says yes to a missing file.)
       - test -f {{.ROOT_DIR}}/third_party/link/lib/{{if eq OS "windows"}}abl_link.lib{{else}}libabl_link.a{{end}}
@@ -90,8 +90,8 @@ tasks:
         -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE={{.ROOT_DIR}}/vendor/imgui
       - cmake --build {{.DEPS}}/build/imgui --config Release --parallel {{numCPU}}
       - touch {{.DEPS}}/build/imgui/.probe_v2
-      - '{{.PYTHON}} -m pip install --quiet pytest==8.3.5 pytest-xdist==3.6.1'  # for the e2e harness (tests/e2e; xdist runs it in parallel)
-      - '{{if eq OS "darwin"}}{{.PYTHON}} -m pip install --quiet dmgbuild==1.6.7{{else}}true{{end}}'  # macOS: task release:macos's disk image
+      - '{{.PYTHON}} -m pip install --quiet pytest==8.3.5 pytest-xdist==3.6.1'  # for apps' end-to-end tests (Pads' use this venv)
+      - '{{if eq OS "darwin"}}{{.PYTHON}} -m pip install --quiet dmgbuild==1.6.7{{else}}true{{end}}'  # macOS: for apps' disk images (Pads' release uses this venv)
 
   clean:
     desc: Remove fetched sources, build trees and the built libraries.

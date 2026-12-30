@@ -48,11 +48,6 @@ jobs:
         shell: bash
         run: ./scripts/clap.sh
 
-      # The example C control surface. Without it tests/pads_api_c is skipped.
-      - name: Build the example surface
-        shell: bash
-        run: ./scripts/surface.sh
-
       - name: Test
         shell: bash
         env:
@@ -69,20 +64,18 @@ jobs:
         shell: bash
         run: ./scripts/docs.sh --check
 
-      - name: Pads API generated, documented, tested; the UI uses it
-        if: matrix.opt == 'none' && runner.os != 'Windows'
-        shell: bash
-        run: python3 scripts/api.py --check && python3 scripts/lint_api.py
-
-      # Pads type-checked with this system's code (what the app job builds is
-      # Linux's only), with Link and libusb as its releases have them. No
-      # linking, so no SDL3 or ImGui to build: seconds.
-      - name: Pads compiles
+      # The app layer type-checked with this system's code (what the app job
+      # builds is Linux's only), with libusb as apps have it. No linking, so
+      # no SDL3 or ImGui to build: seconds.
+      - name: The app layer compiles
         if: matrix.opt == 'none'
         shell: bash
         run: |
           ./scripts/libusb.sh
-          odin check apps/pads -collection:fire=f_engine -collection:app=app -collection:deps=vendor -collection:fsurf=extern/fire-surface -collection:padslink=apps/pads/link/on -define:FIRE_LIBUSB=true -vet -strict-style
+          FLAGS="-collection:fire=f_engine -collection:app=app -collection:deps=vendor -collection:fsurf=extern/fire-surface -vet -strict-style"
+          odin check app/devices -no-entry-point -define:FIRE_LIBUSB=true $FLAGS
+          odin check apps/gallery $FLAGS
+          odin check apps/ui_tests $FLAGS
 
       # (.test_artifacts is a hidden folder: without include-hidden-files
       # nothing of it is uploaded.)
@@ -97,12 +90,12 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
-  # Pads itself, on Linux: built with its static libraries, then tested
+  # The app layer, on Linux: built with its static libraries, then tested
   # headless, drawing on Mesa's software Vulkan: tests/app_ui, the UI cases
-  # that need a window (apps/ui_tests) and the end-to-end suite (tests/e2e).
+  # that need a window (apps/ui_tests) and the widget gallery.
   app:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,7 +119,7 @@ jobs:
 
       - name: Task
         env:
-          TASK_VERSION: v3.44.1 # as in scripts/release/linux/Dockerfile
+          TASK_VERSION: v3.44.1
           TASK_SHA256: 62969d22bee5ea8950cc64a30cc7eb278f89ad67683132e728841457aae523c1
         run: |
           curl -fsSL -o "$RUNNER_TEMP/task.tar.gz" "https://github.com/go-task/task/releases/download/$TASK_VERSION/task_linux_amd64.tar.gz"
@@ -177,13 +170,6 @@ jobs:
             third_party/link/src/*.md
           key: ${{ steps.deps.outputs.cache-primary-key }}
 
-      # Without these, the e2e tests that use them skip.
-      - name: Build the CLAP test plug-ins and the example surface
-        run: ./scripts/clap.sh && ./scripts/surface.sh
-
-      - name: Build Pads
-        run: task app:pads OPT=none
-
       - name: ImGui calls get C strings
         run: python3 scripts/lint_imgui.py apps app
 
@@ -195,10 +181,9 @@ jobs:
       - name: UI cases with a window (headless)
         run: task app:ui-tests
 
-      - name: End-to-end tests (headless)
-        run: task app:e2e HEADLESS=1
+      - name: The widget gallery, driven by its script
+        run: task app:gallery OPT=none -- --headless --drive tests/app_ui/drive/gallery.txt --out .build/app/gallery_shots
 
-      # Each failed e2e test's failure.png is in .build/app/e2e/<test>/.
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -207,7 +192,7 @@ jobs:
           path: |
             .test_artifacts/
             !.test_artifacts/.run/*.bin*
-            .build/app/e2e/
             .build/app/ui_tests_shots/
+            .build/app/gallery_shots/
           include-hidden-files: true
           if-no-files-found: ignore

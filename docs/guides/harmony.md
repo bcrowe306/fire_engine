@@ -98,4 +98,4 @@ for row in 0 ..< 8 do for col in 0 ..< 8 {
   the end.
 
 Pads uses all of it for its Scale, Chords and Progressions modes: see
-[Scales, chords and progressions](/design/scales-chords/) for the design.
+[its design notes](https://github.com/bcrowe306/pads/blob/main/docs/design/scales-chords.md).

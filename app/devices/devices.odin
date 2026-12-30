@@ -15,7 +15,7 @@ opened (HID still is).
 Per platform:
 - macOS: no driver needed for either.
 - Linux: a user opens USB devices only with a udev rule granting it
-  (docs/guides/surfaces.md); the kernel's driver on the interface is
+  (docs/guides/app-layer.md); the kernel's driver on the interface is
   detached while it's open.
 - Windows: a USB bulk interface needs the WinUSB driver bound (Push 2's
   display has it).

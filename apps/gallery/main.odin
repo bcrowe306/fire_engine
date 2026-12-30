@@ -288,12 +288,12 @@ draw_editors :: proc(user: rawptr) {
 	if r.add do append(&m.notes, ui.Roll_Note{start = r.at_beat, length = 0.5, key = r.at_key, velocity = 0.8})
 	if r.released && r.moving >= 0 do m.notes[r.moving].start, m.notes[r.moving].key = r.to_start, r.to_key
 	if r.released && r.resizing >= 0 do m.notes[r.resizing].length = r.to_length
-	if r.delete >= 0 do ordered_remove(&m.notes, r.delete)
+	if r.menu >= 0 do ordered_remove(&m.notes, r.menu) // (a right-click: an app would open a menu)
 	im.SameLine(0, 16)
 	l := ui.automation_lane("lane", m.points[:], 0, 8, 0.25, {half, max(avail.y - 140, 120)})
 	if l.add do append(&m.points, l.at)
 	if l.released && l.moving >= 0 do m.points[l.moving] = l.to
-	if l.delete >= 0 do ordered_remove(&m.points, l.delete)
+	if l.menu >= 0 do ordered_remove(&m.points, l.menu)
 }
 
 draw_history :: proc(user: rawptr) {

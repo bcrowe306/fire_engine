@@ -1,9 +1,9 @@
 ---
 title: Profiling
-description: Measuring where Pads and the engine spend their time with Spall traces (fire:prof), the benchmark projects, the trace summary, and perf on Linux.
+description: Measuring where the engine and its apps spend their time with Spall traces (fire:prof), the trace summary, and perf on Linux.
 ---
 
-Pads has to fit small machines (a Raspberry Pi 4 or 5, a low-end x86
+Fire Engine and its apps have to fit small machines (a Raspberry Pi 4 or 5, a low-end x86
 laptop, an ARM laptop), so changes made for speed are measured first and
 judged by their numbers on the ARM test machine, not only on a fast Mac.
 
@@ -47,8 +47,12 @@ What is zoned now:
 
 ## Recording a trace
 
+Call `prof.start(path)` and `prof.stop()` around what to measure, in a build
+with `-define:FIRE_PROF=true`. [Pads](https://github.com/bcrowe306/pads) does it with `--trace FILE` in
+its profiling build:
+
 ```bash
-task app:pads-prof                       # .build/app/pads-prof, zones built in
+task app:pads-prof                       # in Pads' repository
 .build/app/pads-prof --trace pads.spall  # use it; the trace is written when it quits
 ```
 
@@ -68,11 +72,8 @@ zone's calls against a budget: an audio block of 256 frames at 48 kHz is
 
 ## The benchmark
 
-```bash
-./scripts/profile.sh [DIR] [FRAMES]      # default .build/profile, 600 frames
-```
-
-It plays `tests/app_ui/drive/profile_heavy.txt` (eight synth pads of three
+Pads' `scripts/profile.sh` is the benchmark of the whole: it plays a heavy
+project (eight synth pads of three
 oscillators × four unison voices and two filters, four with chorus and
 reverb, holding chords; drums and a chopped loop; inserts, a bus reverb)
 headless on the fake device, with each main view shown (Sequence, Mixer,
@@ -179,4 +180,4 @@ its frames.
   inserts and bus effects) alone, with a hash of its output to show a
   change kept the sound (`varied`: other settings than the defaults).
 - `tools/node_bench`: each engine node, and a mix of tracks.
-- `pads --profile N`: the CPU time of N frames drawn flat out.
+- `gallery --profile N`: the CPU time of N frames drawn flat out.

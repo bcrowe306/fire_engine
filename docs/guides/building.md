@@ -15,11 +15,9 @@ hand without Task.
 | `task engine:test:both` | The same at `-o:none` and `-o:speed` (before committing) |
 | `task engine:docs` / `engine:docs:check` | Regenerate / check the reference docs |
 | `task engine:examples` | Build and run `examples/` headless |
-| `task engine:clap`, `engine:link`, `engine:surface` | Optional test fixtures (CLAP plug-ins, Ableton Link, a surface script) |
+| `task engine:clap`, `engine:link` | Optional test fixtures (CLAP plug-ins, Ableton Link) |
 | `task deps` | Fetch and build SDL3 and Dear ImGui as static libraries (once per machine) |
-| `task app:pads` | Build the Pads app (`OPT=none` for a debug build) |
-| `task app:run` | Build and run Pads |
-| `task app:drive -- FILE` | Run Pads from a drive script |
+| `task app:gallery` | Build and run the widget gallery |
 | `task app:test` | Test the application layer, including UI cases with a window |
 | `task cloud:test MACHINE=arm` | Run the suite on a cloud test machine (`linux`, `arm`, `windows`) |
 
@@ -100,107 +98,37 @@ cmake --build .deps/build/imgui --config Release --parallel
 
 ## Apps
 
-An app build passes three collections: the engine, the app layer, and the
-vendored bindings:
+An app build passes the engine, the app layer and the vendored bindings as
+collections, and fire-surface if it hosts control surfaces:
 
 ```bash
-odin build apps/pads -collection:fire=f_engine -collection:app=app -collection:deps=vendor \
-  -o:speed -vet -strict-style -out:.build/app/pads     # task app:pads
+odin build apps/gallery -collection:fire=f_engine -collection:app=app -collection:deps=vendor \
+  -collection:fsurf=extern/fire-surface -o:speed -vet -strict-style -out:.build/app/gallery     # task app:gallery
 ```
 
 The result has no SDL or ImGui library to ship beside it (`otool -L` on
 macOS, `ldd` on Linux show only system libraries).
 
-Pads takes a fourth, `padslink`: `apps/pads/link/on` (Ableton Link built
-in, when `./scripts/link.sh` or `task deps` has built its library) or
-`apps/pads/link/off` (without it; `task app:pads LINK=0` asks for this).
-Pads is GPL-3.0-or-later (`apps/pads/LICENSE`); Fire Engine stays MIT.
-
-It also takes `-define:FIRE_LIBUSB`: true (the default) links libusb from
+An app using `app:devices` (USB displays of control surfaces) also takes
+`-define:FIRE_LIBUSB`: true (the default) links libusb from
 `vendor/libusb/lib/` (`./scripts/libusb.sh` or `task deps` builds it,
-LGPL-2.1, static) for control surfaces' USB displays; false leaves it out
-(HID devices still open, through SDL3). `task app:pads` chooses by whether
-the library is there.
+LGPL-2.1, static); false leaves it out (HID devices still open, through
+SDL3).
+
+An app in a repository of its own has Fire Engine as a git submodule and
+points the collections into it. [Pads](https://github.com/bcrowe306/pads), a sampler and sequencer, is
+one: see its building guide, which also covers packaging for macOS, Linux
+and Windows.
 
 ## Testing the app layer
 
 ```bash
 ./scripts/test.sh app_ui                 # headless odin tests of app:ui
 odin build apps/ui_tests -collection:fire=f_engine -collection:app=app -collection:deps=vendor \
-  -out:.build/app/ui_tests && .build/app/ui_tests --out .build/app/ui_tests_shots
+  -collection:fsurf=extern/fire-surface -out:.build/app/ui_tests && .build/app/ui_tests --out .build/app/ui_tests_shots
 ```
 
 `task app:test` runs both. The UI cases are a program rather than
 `odin test` package because macOS allows windows only on the main thread.
 See [the application layer](/guides/app-layer/) for drive scripts and
 screenshots.
-
-## Releases
-
-Pads' packages are made by `scripts/release/`, each on its own system
-(the cloud test machines do Linux, ARM and Windows), into
-`.build/release`:
-
-```bash
-task release:macos     # Pads.app in Pads-<version>-macos-arm64.dmg (dmgbuild, from task deps); its dSYM in -symbols.zip
-task release:linux     # Pads-<version>-linux-<arch>.AppImage, pads_<version>_<arch>.deb, pads-<version>-linux-<arch> (bare) and its .debug
-task release:windows   # Pads-<version>-windows-x86_64-setup.exe (Inno Setup), a .zip, the bare .exe and its .pdb in -symbols.zip
-task release:icons     # the icons, from apps/pads/assets/icon_source.jpeg (macOS; committed)
-```
-
-Each is built optimized, stamped with its version (`PADS_VERSION` in
-`apps/pads/version.odin`), commit and date (`pads --version`, Help > About
-Pads), and carries the licences of Pads and what it is built from: in a
-LICENSES folder, and built into the binary itself
-(`apps/pads/licenses.odin`: About Pads > Show licences, `pads --licenses`),
-so Pads alone is a whole release.
-
-Pads is one file on each system: SDL3, Dear ImGui, Link, libusb and the
-fonts are linked in, and so are the C and C++ runtimes where the system
-doesn't have them (Windows: the static CRT, `MultiThreaded`, everything
-built to match; Linux: libstdc++, the script checks). What it needs of the
-system: macOS 13's frameworks; Windows 10's DLLs; on Linux glibc, and
-what SDL3 loads while running (X11 or Wayland, a Vulkan driver, ALSA,
-PulseAudio or JACK). A fully static Linux build can't be: the GPU driver
-and the window system are loaded from the system. So beside the
-installers the Linux and Windows releases have the bare program
-(`pads-<version>-linux-<arch>`, `Pads-<version>-windows-x86_64.exe`);
-macOS keeps its .app (a bare binary has no Info.plist: no Dock icon, no
-microphone).
-
-The Linux packages are built in a Ubuntu 22.04 container
-(`scripts/release/linux/Dockerfile`; Docker), SDL3, ImGui, libusb and Link
-with them, kept in a Docker volume between runs: a binary needs the glibc
-it was linked against, so they run on Ubuntu 22.04, Debian 12, Raspberry
-Pi OS Bookworm and later (glibc 2.34 today; the script fails if a build
-needs more than 2.35, or libstdc++ from the system). `FIRE_RELEASE_NATIVE=1` builds on
-the machine as it is instead. The AppImage needs
-appimagetool (`~/tools/appimagetool-<arch>.AppImage`, or
-`$APPIMAGETOOL`); the installer needs Inno Setup 6's `ISCC.exe` (or
-`$ISCC`). The packages are unsigned for now: on macOS the app has an
-ad-hoc signature (Apple silicon runs nothing unsigned), and the first
-open is right-click > Open. Release notes: `docs/release-notes.md`.
-
-### Crash reports
-
-Releases are built with debug info, and the symbols are kept out of
-what ships (the dSYM, `.pdb` and `.debug`: half the size), each in its
-own download. Without them a crash report names functions (macOS, Linux)
-but not lines; it ends with the addresses as they were and where
-`crash_report` was loaded:
-
-```text
-=== addresses (crash_report at 0x102958930): 0x183830144 0x102be7ae4
-```
-
-which `scripts/release/symbolize.py` turns into lines with that
-release's symbols:
-
-```bash
-python3 scripts/release/symbolize.py Pads.dSYM report.txt                     # macOS (atos)
-python3 scripts/release/symbolize.py pads-0.1.1-dev-linux-x86_64.debug report.txt  # Linux (llvm-symbolizer or addr2line)
-```
-
-On Windows, put `Pads.pdb` beside `Pads.exe` and reproduce it: the report
-names its lines itself. On Linux, `pads.debug` beside `pads` does the
-same.

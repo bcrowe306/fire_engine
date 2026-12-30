@@ -51,7 +51,7 @@ else
 	for d in tests/*/; do
 		name="$(basename "$d")"
 		[ "$name" = "golden" ] && continue
-		ls "$d"*.odin >/dev/null 2>&1 || continue  # not an Odin package (tests/e2e is Python)
+		ls "$d"*.odin >/dev/null 2>&1 || continue  # not an Odin package
 		PKGS+=("$name")
 	done
 fi
