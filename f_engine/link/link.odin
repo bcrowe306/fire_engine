@@ -31,7 +31,10 @@ already plays starts it on the session's next quantum.
 	transport.play(clock, song, tb.Quantize.Bar) // peers start on that bar too
 
 Pass the device's presentation time to `transport.process` (its `host_ns`
-argument) so the beat lines up with what peers hear.
+argument) so the beat lines up with what peers hear. With it, what plays also
+catches up after a dropout: the session went on meanwhile, and a moment later
+the timelines are where it is. After a gap longer than `CATCH_UP` seconds
+(the computer slept) they only return to its phase.
 */
 package link
 
@@ -59,6 +62,7 @@ Link :: struct {
 	toggles:   u64,  // `Sync_Block.toggles` as last seen
 	last_us:   i64,  // Link time and session beat of the last block's start
 	last_beat: tb.Beats,
+	last_live: bool, // the last block had a presentation time (a device's, not an offline render's)
 	// A start or stop from the session whose beat hasn't come. It waits here
 	// and not in the clock's schedule: that shifts with the grid when the
 	// clock misses time (an xrun), and the session's beats don't.
@@ -145,6 +149,10 @@ sync :: proc(l: ^Link, timeline: core.Timeline_Id = {}) -> transport.Sync {
 	return {begin_block = begin_block, user = l, timeline = timeline}
 }
 
+// The longest gap (seconds) made up in full; after a longer one, timelines
+// only return to the session's phase (its quantum).
+CATCH_UP :: 10.0
+
 // [rt] Reports local tempo changes to the session, then gives the clock the
 // session's tempo and its beat at the block's first frame.
 @(private)
@@ -170,8 +178,16 @@ begin_block :: proc(user: rawptr, b: ^transport.Sync_Block) {
 		// The session's beats were renumbered (another session joined):
 		// what is pending keeps its time.
 		moved := b.beat - l.last_beat - tb.Beats(f64(link_us - l.last_us) * l.last_bpm / 60e6)
-		if abs(moved) > transport.SYNC_JUMP do l.pending_at += moved
+		renumbered := abs(moved) > transport.SYNC_JUMP
+		if renumbered do l.pending_at += moved
+		// The rest of the correction is time the clock missed.
+		if b.host_ns != 0 && l.last_live {
+			b.missed = b.beat - b.grid - (moved if renumbered else 0)
+			if abs(f64(b.missed)) * 60 / b.bpm > CATCH_UP do b.missed = tb.Beats(math.remainder(f64(b.missed), l.quantum))
+		}
 	}
+	b.settled = l.filter.count >= FILTER_SETTLED
+	l.last_live = b.host_ns != 0
 	l.last_bpm, l.last_us, l.last_beat = b.bpm, link_us, b.beat
 	if start_stop(l, b) do commit = true
 	if commit do abl.commit_audio_session_state(l.handle, l.audio)

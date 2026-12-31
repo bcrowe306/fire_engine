@@ -33,8 +33,9 @@ a_controller_is_found_and_its_messages_are_taken_before_the_engine :: proc(t: ^t
 	app.host_close(&h)
 
 	s: app.Surfaces
-	app.surfaces_init(&s, &h, {})
+	app.surfaces_init(&s, &h, {name = "My App", vendor = "me"})
 	defer app.surfaces_destroy(&s)
+	testing.expect_value(t, string(s.fs.config.name), "My App") // (what its surfaces are told)
 	_, err := app.surfaces_add_static(&s, &grid.fsurf_entry, "grid (linked)")
 	testing.expect_value(t, err, fsurf.Library_Error.None)
 	// Its identity request, then its reply (SysEx: routed on this thread).

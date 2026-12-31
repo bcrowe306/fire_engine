@@ -550,6 +550,80 @@ sync_takes_tempo_and_grid_keeping_timelines_continuous :: proc(t: ^testing.T) {
 	testing.expect_value(t, transport.status(c).tempo_bpm, 100) // carries on at the outside tempo
 }
 
+// An outside clock that goes on while ours misses time, as Link does in a
+// dropout; it trusts its time again four blocks later.
+Dropout_Sync :: struct {
+	lost:  f64, // beats missed since the last block
+	extra: f64, // and in all
+	wait:  int, // blocks until it is settled
+}
+
+dropout_begin_block :: proc(user: rawptr, b: ^transport.Sync_Block) {
+	s := (^Dropout_Sync)(user)
+	if s.lost != 0 {
+		b.missed = tb.Beats(s.lost)
+		s.extra += s.lost
+		s.lost, s.wait = 0, 4
+	}
+	b.ok, b.bpm = true, 120
+	b.beat = tb.Beats(f64(b.frame) / b.sample_rate * 2 + s.extra)
+	s.wait = max(s.wait - 1, 0)
+	b.settled = s.wait == 0
+}
+
+// After a dropout, what plays makes up what the outside clock says was
+// missed: a song straight on, a loop round its loop, a scheduled stop at
+// the beat of the song it was meant for. A shaky time that evens out moves
+// nothing.
+@(test)
+timelines_catch_up_after_a_dropout :: proc(t: ^testing.T) {
+	for block in ([]int{512, 100}) {
+		c := new_clock(120)
+		defer transport.destroy(c)
+		r: Rec
+		defer delete(r.calls)
+		song, _ := transport.add_timeline(c)
+		loop, _ := transport.add_timeline(c)
+		late, _ := transport.add_timeline(c)
+		s: Dropout_Sync
+		transport.set_sync(c, {begin_block = dropout_begin_block, user = &s})
+		transport.set_loop(c, loop, 0, 4)
+		transport.play(c, song)
+		transport.play(c, loop)
+		run(c, &r, 24_000, block) // a beat
+		transport.stop(c, loop, transport.At_Beat(20))
+		s.lost = 9.5
+		run(c, &r, block, block)
+		pos, _, _ := transport.timeline_status(c, song)
+		kit.expect_near(t, f64(pos), 1 + f64(block) / 24_000, 1e-9, "not moved before the time is settled")
+		transport.play(c, late) // started since: it missed nothing
+		run(c, &r, 24_000 - block, block)
+		pos, _, _ = transport.timeline_status(c, song)
+		kit.expect_near(t, f64(pos), 11.5, 1e-9, "the song caught up")
+		pos, _, _ = transport.timeline_status(c, loop)
+		kit.expect_near(t, f64(pos), 3.5, 1e-9, "the loop caught up, round it")
+		pos, _, _ = transport.timeline_status(c, late)
+		kit.expect_near(t, f64(pos), 1 - f64(block) / 24_000, 1e-9, "one started after the dropout is where it was")
+		run(c, &r, 24_000 * 8, block) // the song at 19.5
+		_, on, _ := transport.timeline_status(c, loop)
+		testing.expect(t, on, "not stopped early")
+		run(c, &r, 24_000, block) // 20.5
+		_, on, _ = transport.timeline_status(c, loop)
+		testing.expect(t, !on, "stopped at the song's beat")
+
+		clear(&r.calls)
+		s.lost = 0.05
+		run(c, &r, block, block)
+		s.lost = -0.05
+		run(c, &r, 24_000 - block, block)
+		pos, _, _ = transport.timeline_status(c, song)
+		kit.expect_near(t, f64(pos), 21.5, 1e-9, "a shaky time moves nothing")
+		testing.expect(t, find_flag(&r, int(song.index), .Jumped) == nil, "nor makes it jump")
+		transport.set_sync(c, {})
+		run(c, &r, block, block)
+	}
+}
+
 // An outside clock that also starts and stops a timeline, as Link does.
 Start_Stop_Sync :: struct {
 	ask:        transport.Start_Stop, // asked for at the next block, once

@@ -45,7 +45,21 @@ transport.play(clock, song, tb.Quantize.Bar) // peers start on that bar too
 ```
 
 Pass the device's presentation time to `transport.process` (its `host_ns`
-argument) so the beat lines up with what peers hear.
+argument) so the beat lines up with what peers hear. With it, what plays also
+catches up after a dropout: the session went on meanwhile, and a moment later
+the timelines are where it is. After a gap longer than `CATCH_UP` seconds
+(the computer slept) they only return to its phase.
+
+## Constants
+
+### CATCH_UP
+
+```odin
+CATCH_UP :: 10.0
+```
+
+The longest gap (seconds) made up in full; after a longer one, timelines
+only return to the session's phase (its quantum).
 
 ## Types
 

@@ -49,6 +49,7 @@ Timeline :: struct {
 	state:        core.Timeline_State, // `position` is current only while stopped; `flags` pending for the next call
 	anchor_grid:  tb.Beats,            // while playing: local = anchor_local + (grid − anchor_grid) × rate
 	anchor_local: tb.Beats,
+	behind:       tb.Beats,            // grid beats missed in dropouts, to make up (see `Sync_Block.missed`)
 }
 
 // Grid time as a function of reference frames, from an anchor, so it never
@@ -361,7 +362,7 @@ apply :: proc(c: ^Clock, cmd: ^Command, b: tb.Beats) {
 	case .Play:
 		if tl == nil || tl.state.playing do return
 		tl.state.playing = true
-		tl.anchor_local, tl.anchor_grid = tl.state.position, b
+		tl.anchor_local, tl.anchor_grid, tl.behind = tl.state.position, b, 0
 		tl.state.flags += {.Started}
 		affects_clock = cmd.timeline == c.leader
 		toggled(c, cmd, b)
@@ -375,7 +376,7 @@ apply :: proc(c: ^Clock, cmd: ^Command, b: tb.Beats) {
 	case .Locate:
 		if tl == nil do return
 		if tl.state.playing {
-			tl.anchor_local, tl.anchor_grid = cmd.a, b
+			tl.anchor_local, tl.anchor_grid, tl.behind = cmd.a, b, 0
 		} else {
 			tl.state.position = cmd.a
 		}
@@ -455,10 +456,17 @@ follow_sync :: proc(c: ^Clock, frames: int, host_ns: u64) {
 	if abs(delta) > SYNC_JUMP {
 		// Keep playing timelines and scheduled commands where they were
 		// relative to the music, not to the old grid numbers.
-		for &tl in c.timelines do if tl.state.playing do tl.anchor_grid += delta
-		for &cmd in c.schedule[:c.scheduled] do cmd.at += delta
+		for &tl in c.timelines do if tl.state.playing {
+			tl.anchor_grid += delta
+			tl.behind += b.missed
+		}
+		for &cmd in c.schedule[:c.scheduled] {
+			cmd.at += delta
+			cmd.behind += b.missed
+		}
 		c.flags += {.Grid_Jumped}
 	}
+	if b.settled do catch_up(c, b.beat)
 	c.live_bpm = b.bpm
 	c.source = {frame = f64(c.frame), grid = b.beat, bpm = b.bpm}
 	if tl != nil && b.start_stop != .None {
@@ -467,6 +475,44 @@ follow_sync :: proc(c: ^Clock, frames: int, host_ns: u64) {
 			apply(c, &cmd, cmd.at)
 		} else {
 			insert(c, cmd)
+		}
+	}
+}
+
+// Playing timelines, and the commands placed against them, make up what they
+// missed in dropouts: from grid beat `g` they are where they would be had
+// the clock run all along (round their loops; `fire_due` wraps them).
+@(private)
+catch_up :: proc "contextless" (c: ^Clock, g: tb.Beats) {
+	moved := false
+	for &tl in c.timelines {
+		if tl.behind == 0 do continue
+		if tl.state.playing && abs(tl.behind) > SYNC_JUMP {
+			s := &tl.state
+			was := local_at(&tl, g)
+			tl.anchor_grid -= tl.behind
+			// Back past its loop's start (it was ahead): in the loop's end.
+			if now := local_at(&tl, g); s.looping && was >= s.loop_start && was < s.loop_end && now < s.loop_start {
+				tl.anchor_local = now + (s.loop_end - s.loop_start)
+				tl.anchor_grid = g
+			}
+			s.flags += {.Jumped}
+			moved = true
+		}
+		tl.behind = 0
+	}
+	for &cmd in c.schedule[:c.scheduled] {
+		if abs(cmd.behind) > SYNC_JUMP {
+			cmd.at -= cmd.behind
+			moved = true
+		}
+		cmd.behind = 0
+	}
+	if !moved do return
+	// (Commands missed by different amounts may have changed places.)
+	for i in 1 ..< c.scheduled {
+		for j := i; j > 0 && (c.schedule[j - 1].at > c.schedule[j].at || (c.schedule[j - 1].at == c.schedule[j].at && c.schedule[j - 1].seq > c.schedule[j].seq)); j -= 1 {
+			c.schedule[j - 1], c.schedule[j] = c.schedule[j], c.schedule[j - 1]
 		}
 	}
 }

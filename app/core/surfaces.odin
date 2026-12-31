@@ -46,6 +46,8 @@ virtual controller shows them).
 
 // What the app gives the surfaces.
 Surfaces_Config :: struct {
+	// The app, as its surfaces see it (their host). Name "": "Fire Engine".
+	name, vendor, url: string,
 	folders:       []string, // where to look first (the app's own); then FSURF_PATH and the system's
 	// An extension of the app: "fsurf.daw", "fire.pads"... (nil: none).
 	extension:     proc(user: rawptr, id: string, version: u32) -> rawptr,
@@ -107,7 +109,7 @@ surfaces_init :: proc(s: ^Surfaces, h: ^Host, config: Surfaces_Config) {
 	s.devices = make([dynamic]^Open_Device)
 	s.device_events = make([dynamic]Device_Event, HEAP())
 	fsurf.host_init(&s.fs, {
-		name = "Pads", vendor = "fire_engine", url = "https://github.com/bcrowe306/fire_engine",
+		name = config.name if config.name != "" else "Fire Engine", vendor = config.vendor, url = config.url,
 		user = s,
 		send_midi = surfaces_send,
 		inject_midi = surfaces_inject,

@@ -344,6 +344,8 @@ the one that fits.
   and the rest pass. A note off goes where its note on went.
 - **The app's features** reach a surface as extensions (`fsurf.daw`, or the
   app's own) through `Surfaces_Config.extension`.
+- **The app's name** is what `Surfaces_Config` says (`name`, `vendor`,
+  `url`): surfaces are told it as their host's.
 - **USB displays and HID devices** are opened by a `Device_Driver`:
   `app:devices` for real ones, `devices_fake_create` for tests. Each has a
   thread of its own, and one unplugged is tried again each second.

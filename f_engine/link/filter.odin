@@ -20,13 +20,17 @@ Host_Time_Filter :: struct {
 	next:   int,
 }
 
+// Measurements before the line is used.
+@(private)
+FILTER_SETTLED :: 8
+
 // [rt] Adds a measurement and returns the filtered host time of `frame`.
 @(private)
 filter_add :: proc "contextless" (f: ^Host_Time_Filter, frame: i64, host_ns: u64) -> u64 {
 	if f.count == 0 do f.frame0, f.ns0 = frame, i64(host_ns)
 	x := f64(frame - f.frame0)
 	y := f64(i64(host_ns) - f.ns0)
-	if f.count >= 8 {
+	if f.count >= FILTER_SETTLED {
 		if fit := filter_fit(f, x); abs(y - fit) > 2e6 {
 			f.count, f.next = 0, 0
 			return filter_add(f, frame, host_ns)
@@ -35,7 +39,7 @@ filter_add :: proc "contextless" (f: ^Host_Time_Filter, frame: i64, host_ns: u64
 	f.xs[f.next], f.ys[f.next] = x, y
 	f.next = (f.next + 1) % FILTER_POINTS
 	f.count = min(f.count + 1, FILTER_POINTS)
-	if f.count < 8 do return host_ns
+	if f.count < FILTER_SETTLED do return host_ns
 	return u64(f.ns0 + i64(math.round(filter_fit(f, x))))
 }
 

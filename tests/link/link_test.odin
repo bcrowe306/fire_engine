@@ -327,6 +327,26 @@ session_start_survives_an_xrun :: proc(t: ^testing.T) {
 	testing.expect(t, !song_playing(&r), "a start taken back still started the song")
 }
 
+// The clock loses time while the song plays: a moment later the song is where
+// the session is again, not behind it by what was lost.
+@(test)
+a_playing_song_catches_up_after_an_xrun :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 60 * time.Second)
+	r: Start_Stop_Rig
+	rig_make(&r)
+	defer rig_destroy(&r)
+	run_for(50 * time.Millisecond, &r)
+	set_session_playing(r.l, true, r.next_ns + 100_000_000)
+	testing.expect(t, run_until(&r, song_playing), "the session's start never started the song")
+	run_for(200 * time.Millisecond, &r)
+	for gap in ([]u64{300_000_000, 30_000_000}) {
+		r.next_ns += gap // blocks that never ran
+		run_for(time.Duration(gap) + 300 * time.Millisecond, &r)
+		pos, since := song_at(&r), beats_since_start(&r)
+		testing.expectf(t, abs(pos - since) < 0.02, "after %d ms lost: song at %v beats, session started %v beats ago", gap / 1_000_000, pos, since)
+	}
+}
+
 // Two members with start/stop sync: one's start starts the other on the same
 // beat phase, and its stop stops it.
 @(test)

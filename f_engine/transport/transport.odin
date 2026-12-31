@@ -196,6 +196,7 @@ Command :: struct {
 	// Set by the audio thread when scheduling.
 	at:       tb.Beats,
 	seq:      u64,
+	behind:   tb.Beats, // (as a timeline's)
 }
 
 // Control thread. Allocates a clock and everything it needs while running.
@@ -453,6 +454,14 @@ Sync_Block :: struct {
 	ok:          bool,
 	bpm:         f64,      // the tempo for this block
 	beat:        tb.Beats, // the grid position at the first frame
+	// Of the correction from `grid` to `beat`, the beats that went by on the
+	// outside clock while this one missed time (a dropout), as opposed to a
+	// renumbering of its beats. Playing timelines make them up once `settled`
+	// says the outside clock's time can be trusted again: a dropout's first
+	// timestamps are often off, and that evens out here instead of moving
+	// the music twice.
+	missed:      tb.Beats,
+	settled:     bool,
 	// Start or stop the sync's timeline at grid beat `start_stop_at` (on the
 	// grid as `beat` sets it). A beat already passed applies at once, as if
 	// it had happened then: a start catches up.
@@ -461,7 +470,8 @@ Sync_Block :: struct {
 }
 
 // Grid corrections larger than this (in beats) count as a jump: playing
-// timelines are shifted with the grid so they continue smoothly, and
+// timelines are shifted with the grid so they continue smoothly (until they
+// make up what `Sync_Block.missed` says was lost), and
 // `core.Transport_Flag.Grid_Jumped` is set. Smaller ones are followed silently.
 SYNC_JUMP :: tb.Beats(1.0 / 96)
 
